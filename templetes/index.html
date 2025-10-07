@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>University AI Study Assistant</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-java.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup.min.js"></script>
+    <style>
+        html, body { height: 100%; overflow: hidden; }
+        body { 
+            font-family: 'Inter', sans-serif; 
+            color: #e5e1dc; 
+            background-color: #1A1614;
+            background-image: radial-gradient(circle at top left, rgba(245, 158, 11, 0.1), transparent 30%),
+                              radial-gradient(circle at bottom right, rgba(236, 72, 153, 0.1), transparent 30%);
+        }
+        .message h3 { font-size: 1.25rem; font-weight: 600; color: #f5f5f5; margin: 1rem 0 0.5rem; }
+        .message strong { font-weight: 700; color: #f5f5f5; }
+        .message ul { list-style-type: disc; list-style-position: outside; padding-left: 1.5rem; margin-top: 0.5rem; }
+        .message li { margin-bottom: 0.25rem; }
+        .custom-scrollbar::-webkit-scrollbar { width: 0px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+
+        .loader { border: 4px solid rgba(255, 255, 255, 0.1); border-left-color: #f59e0b; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .assistant-loader::before {
+            content: ''; position: absolute; inset: 0; border-radius: 50%;
+            border: 3px solid rgba(245, 158, 11, 0.5); border-top-color: #ec4899;
+            animation: spin 1s linear infinite;
+        }
+
+        /* Glassmorphism Panel Style */
+        .glass-panel {
+            background: rgba(45, 35, 28, 0.6);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem; /* 24px */
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        
+        /* Sidebar Styling */
+        #sidebar {
+            position: fixed;
+            top: 1rem;
+            left: 1rem;
+            height: calc(100vh - 2rem);
+            width: 20rem; /* Decreased width */
+            transition: width 0.3s ease-in-out, transform 0.3s ease-in-out;
+            z-index: 50;
+        }
+        #sidebar.collapsed {
+            width: 5.0rem;
+            padding: 0.7rem; /* Adjusted collapsed width */
+        }
+        #sidebar .sidebar-text {
+            transition: opacity 0.2s ease-in-out, width 0.3s ease-in-out;
+            white-space: nowrap; overflow: hidden;
+        }
+        #sidebar .sidebar-content {
+            transition: opacity 0.2s ease-in-out 0.1s; white-space: nowrap;
+        }
+        #sidebar.collapsed .sidebar-text,
+        #sidebar.collapsed .sidebar-content {
+            opacity: 0; width: 0; visibility: hidden; pointer-events: none;
+        }
+        #sidebar.collapsed .logo-container, #sidebar.collapsed .nav-item { justify-content: center; }
+        
+        .nav-item { border-radius: 1rem; }
+        .nav-item.active { background-color: rgba(245, 158, 11, 0.8); color: #fff; }
+        .nav-item:hover:not(.active) { background-color: rgba(255, 255, 255, 0.1); }
+        
+        /* Main Content Padding for floating sidebar */
+        main {
+             padding-left: 6.5rem; /* collapsed sidebar width + margin */
+             transition: padding-left 0.3s ease-in-out;
+        }
+        body.sidebar-expanded main {
+            padding-left: 21.5rem; /* expanded sidebar width + margin */
+        }
+        
+        /* Buttons */
+        .lexora-button {
+            position: absolute;
+            top: 1.5rem; /* Corresponds to p-6 padding */
+            right: 1.5rem; /* Corresponds to p-6 padding */
+            padding: 0.5rem 1rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 9999px;
+            color: white;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            z-index: 10;
+        }
+        .lexora-button:hover {
+            background: rgba(245, 158, 11, 0.8); /* Amber color on hover */
+            color: #1A1614;
+            transform: scale(1.05);
+        }
+        .primary-btn { 
+            background-color: #f59e0b; color: #1A1614; padding: 0.75rem 1.5rem; 
+            border-radius: 0.75rem; font-weight: 700; font-size: 1rem; 
+            transition: all 0.3s ease; border: 1px solid #f59e0b;
+        }
+        .primary-btn:hover { background-color: #fbbf24; transform: translateY(-2px); box-shadow: 0 4px 15px rgba(245, 158, 11, 0.2); }
+        
+        .secondary-btn { 
+            background-color: rgba(255,255,255,0.1); color: white; padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem; font-weight: 600; font-size: 1rem; 
+            transition: all 0.3s ease; border: 1px solid rgba(255,255,255,0.2);
+        }
+        .secondary-btn:hover { background-color: rgba(255,255,255,0.2); }
+
+        /* Quiz Specific */
+         .radio-button:checked + .quiz-option-label { 
+            background-color: rgba(245, 158, 11, 0.3); color: #fff;
+            border-color: #f59e0b; box-shadow: 0 0 10px rgba(245, 158, 11, 0.2); 
+         }
+         .quiz-option-label { 
+            display: block; width: 100%; text-align: left; padding: 1rem; 
+            background-color: rgba(255,255,255,0.05); border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 0.75rem; cursor: pointer; transition: all 0.2s ease; 
+         }
+         .quiz-option-label:hover { border-color: #f59e0b; background-color: rgba(255,255,255,0.1); }
+         .quiz-progress-bar-inner { background-color: #f59e0b; }
+         .progress-circle-fg { stroke: #f59e0b; }
+        
+        /* Custom Range Slider */
+        .custom-range::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; width: 20px; height: 20px;
+            background: #f59e0b; cursor: pointer; border-radius: 50%;
+        }
+        .custom-range::-moz-range-thumb {
+            width: 20px; height: 20px; background: #f59e0b; cursor: pointer; border-radius: 50%;
+        }
+        
+        /* NEW: Custom Select Dropdown Styles */
+        .custom-select-container { position: relative; }
+        .custom-select-trigger {
+            display: flex; justify-content: space-between; align-items: center; width: 100%;
+            padding: 0.625rem 0.75rem; background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0.75rem;
+            color: #e5e1dc; transition: all 0.2s ease; cursor: pointer; text-align: left;
+        }
+        .custom-select-container.open .custom-select-trigger, .custom-select-trigger:hover {
+             border-color: #f59e0b;
+             box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+        }
+        .custom-select-trigger .chevron { transition: transform 0.3s ease; }
+        .custom-select-container.open .custom-select-trigger .chevron { transform: rotate(180deg); }
+
+        .custom-select-options {
+            position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
+            background: rgba(30, 25, 22, 0.8); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 0.75rem;
+            z-index: 100; max-height: 200px; overflow-y: auto; padding: 0.5rem;
+            opacity: 0; transform: translateY(-10px) scale(0.98); visibility: hidden;
+            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0.2s;
+            transform-origin: top;
+        }
+        .custom-select-container.open .custom-select-options {
+            opacity: 1; transform: translateY(0) scale(1); visibility: visible;
+            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0s;
+        }
+        .custom-select-container.opens-up .custom-select-options {
+            top: auto;
+            bottom: calc(100% + 0.5rem);
+            transform: translateY(10px) scale(0.98);
+            transform-origin: bottom;
+        }
+        .custom-select-container.opens-up.open .custom-select-options {
+            transform: translateY(0) scale(1);
+        }
+        .custom-select-option {
+            padding: 0.6rem 0.8rem; cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease;
+            border-radius: 0.5rem; color: #d1d5db;
+        }
+        .custom-select-option:hover { background-color: rgba(245, 158, 11, 0.2); color: #f5f5f5; }
+        .custom-select-option.selected { background-color: rgba(245, 158, 11, 0.4); font-weight: 500; color: #fff; }
+
+
+        /* Code Block */
+        .code-container { position: relative; margin: 1rem 0; background: #261e18; border: 1px solid rgba(255,255,255,0.1); border-radius: 0.75rem; }
+        pre { background-color: transparent !important; padding: 1rem !important; margin: 0; }
+        .code-container pre { scrollbar-width: none; -ms-overflow-style: none; }
+        .code-container pre::-webkit-scrollbar { display: none; }
+        .code-container .copy-button { position: absolute; top: 0.5rem; right: 0.5rem; background: rgba(0,0,0,0.3); color: white; padding: 0.2rem 0.7rem; border-radius: 0.4rem; font-size: 0.795rem; transition: background-color 0.2s ease; border: none; }
+        .code-container .copy-button:hover { background: #f59e0b; color: #1A1614; }
+
+        /* Typewriter Animation */
+        .gradient-text { background-image: linear-gradient(45deg, #fbbf24, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .typewriter-h1, .typewriter-p { border-right: 4px solid #f59e0b; }
+        @keyframes typing { from { width: 0; } to { width: 100%; } }
+        @keyframes blink { from, to { border-color: transparent; } 50% { border-color: #f59e0b; } }
+        .typewriter-h1 { width: 13ch; overflow: hidden; white-space: nowrap; animation: typing 1.5s steps(13) forwards, blink 0.75s step-end forwards 1.8s; }
+        .typewriter-p { width: 31ch; overflow: hidden; white-space: nowrap; animation: typing 2.5s steps(31) 1.7s forwards, blink 0.75s step-end forwards 3.0s; width: 0; }
+    </style>
+</head>
+<body class="body-bg">
+<div class="h-screen w-screen flex text-neutral-300">
+    <aside id="sidebar" class="flex flex-col p-4 glass-panel flex-shrink-0">
+        <div class="logo-container flex items-center gap-3 h-16 px-2">
+            <h1 class="text-2xl font-bold text-neutral-100 flex items-center gap-0">
+                <span class="text-3xl">🎓</span>
+                <span class="sidebar-text">University AI</span>
+            </h1>
+        </div>
+        <nav class="flex flex-col mt-4 space-y-2">
+            <button onclick="openTab('chat')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+                <span class="sidebar-text">Chat</span>
+            </button>
+            <button onclick="openTab('quiz')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span class="sidebar-text">Quiz Generator</span>
+            </button>
+            <button onclick="openTab('essay')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                <span class="sidebar-text">Essay Practice</span>
+            </button>
+        </nav>
+        <div class="mt-auto flex flex-col space-y-4">
+            <div class="sidebar-content border-t border-white/10 pt-4">
+                <h2 class="text-lg font-semibold text-neutral-200 mb-4 px-2">Study Filters</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label for="degree" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Degree Program</label>
+                        <select id="degree" class="w-full"></select>
+                    </div>
+                    <div>
+                        <label for="year" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Academic Year</label>
+                        <select id="year" class="w-full">
+                            <option value="">Select Year</option>
+                            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="subject" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Subject</label>
+                        <select id="subject" class="w-full"></select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="w-full flex-1 flex flex-col p-6 min-h-0 relative">
+        <a href="https://lexora1.com" target="_blank" class="lexora-button">LEXORA</a>
+        
+        <div id="chat" class="tab flex-1 flex flex-col items-center min-h-0">
+            <div id="chat-welcome" class="flex-1 flex flex-col justify-center items-center text-center">
+                <h1 class="text-7xl font-bold text-neutral-100 gradient-text typewriter-h1 pb-2">University AI</h1>
+                <p class="text-2xl text-neutral-400 mt-2 typewriter-p">Your AI-powered study partner.</p>
+            </div>
+            <div id="chat-history-container" class="w-full max-w-4xl mx-auto flex-1 overflow-y-auto custom-scrollbar hidden">
+                <div id="chat-history" class="space-y-6 p-4"></div>
+            </div>
+            <div class="w-full max-w-3xl mx-auto pt-4 relative">
+                <div class="flex items-end gap-3 p-2 bg-black/30 border border-white/10 rounded-full shadow-lg focus-within:ring-2 focus-within:ring-amber-500 transition-all">
+                    <textarea id="chat-input" placeholder="Ask a question about your course materials..." class="flex-1 py-3 px-3 bg-transparent text-neutral-200 placeholder-neutral-500 focus:outline-none text-base resize-none overflow-y-auto custom-scrollbar" rows="1"></textarea>
+                    <button onclick="sendQuery()" class="bg-amber-500 text-black p-3 rounded-full hover:bg-amber-400 transition-colors flex-shrink-0 self-end ">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 transform -rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="quiz" class="tab hidden flex-1 flex flex-col justify-center items-center">
+            <div class="w-full max-w-3xl mx-auto">
+                <div id="quiz-setup" class="glass-panel text-center p-8">
+                    <h2 class="text-4xl font-extrabold text-white mb-6">Create a Quiz</h2>
+                    <div class="w-full max-w-xs mx-auto mb-8">
+                        <label for="num-questions-quiz" class="text-md font-medium text-neutral-300">Number of Questions: <span id="quiz-question-count" class="font-bold text-white">5</span></label>
+                        <input type="range" id="num-questions-quiz" min="1" max="60" value="5" class="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer custom-range" oninput="getEl('quiz-question-count').textContent = this.value">
+                    </div>
+                    <button onclick="startQuiz()" class="primary-btn">Start Quiz</button>
+                </div>
+                <div id="quiz-loader" class="w-full flex items-center justify-center py-10 hidden">
+                    <div class="bg-black/30 w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold relative assistant-loader">
+                        <span class="gradient-text">L</span>
+                    </div>
+                </div>
+                <div id="quiz-container" class="w-full hidden"></div>
+                <div id="quiz-result" class="mt-4 prose prose-invert max-w-none hidden"></div>
+            </div>
+        </div>
+
+        <div id="essay" class="tab hidden flex-1 flex flex-col justify-center items-center">
+            <div class="w-full max-w-3xl mx-auto">
+                <div id="essay-setup" class="glass-panel text-center p-8">
+                    <h2 class="text-4xl font-extrabold text-white mb-6">Practice Essay Questions</h2>
+                    <div class="w-full max-w-xs mx-auto mb-8">
+                        <label for="num-questions-essay" class="text-md font-medium text-neutral-300">Number of Questions: <span id="essay-question-count" class="font-bold text-white">2</span></label>
+                        <input type="range" id="num-questions-essay" min="1" max="10" value="2" class="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer custom-range" oninput="getEl('essay-question-count').textContent = this.value">
+                    </div>
+                    <button onclick="generateEssay()" class="primary-btn">📝 Generate Questions</button>
+                </div>
+                <div id="essay-loader" class="w-full flex items-center justify-center py-10 hidden">
+                    <div class="bg-black/30 w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold relative assistant-loader">
+                        <span class="gradient-text">L</span>
+                    </div>
+                </div>
+                <div id="essay-output" class="mt-6 prose prose-invert max-w-none custom-scrollbar overflow-y-auto" style="max-height: 70vh;"></div>
+            </div>
+        </div>
+    </main>
+
+    <div id="notification" class="fixed bottom-5 right-5 w-80 p-4 rounded-xl shadow-2xl transition-transform translate-x-[200%] z-50">
+        <p id="notification-message"></p>
+    </div>
+</div>
+<script>
+    const API_BASE = 'http://localhost:8000';
+    let quizData = [];
+    let currentQuestionIndex = 0;
+    let userAnswers = [];
+    let chatHistory = [];
+
+    const getEl = (id) => document.getElementById(id);
+
+    function showNotification(message, type = 'error') {
+        const notification = getEl('notification');
+        const notificationMessage = getEl('notification-message');
+        notificationMessage.textContent = message;
+        notification.className = 'fixed bottom-5 right-5 w-80 p-4 rounded-xl shadow-2xl transition-transform z-50';
+        notification.classList.add(type === 'error' ? 'bg-red-500' : 'bg-green-500', 'text-white');
+        notification.classList.remove('translate-x-[200%]');
+        notification.classList.add('translate-x-0');
+        setTimeout(() => {
+            notification.classList.remove('translate-x-0');
+            notification.classList.add('translate-x-[200%]');
+        }, 3000);
+    }
+
+    // NEW: Close dropdowns when clicking outside
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.custom-select-container.open').forEach(container => {
+            container.classList.remove('open');
+            container.querySelector('[aria-expanded]').setAttribute('aria-expanded', 'false');
+        });
+    });
+    
+    // NEW: Function to create a custom select dropdown
+    function createCustomSelect(selectElement) {
+        selectElement.style.display = 'none';
+
+        const container = document.createElement('div');
+        container.className = 'custom-select-container';
+        if (selectElement.id === 'year' || selectElement.id === 'subject') {
+            container.classList.add('opens-up');
+        }
+        selectElement.parentNode.insertBefore(container, selectElement);
+
+        const trigger = document.createElement('button');
+        trigger.className = 'custom-select-trigger';
+        trigger.setAttribute('type', 'button');
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.innerHTML = `
+            <span class="selected-value truncate"></span>
+            <svg class="chevron h-5 w-5 text-neutral-400 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+            </svg>
+        `;
+        container.appendChild(trigger);
+        
+        const selectedValueEl = trigger.querySelector('.selected-value');
+
+        const optionsPanel = document.createElement('div');
+        optionsPanel.className = 'custom-select-options';
+        optionsPanel.setAttribute('role', 'listbox');
+        container.appendChild(optionsPanel);
+        
+        const populateOptions = () => {
+            optionsPanel.innerHTML = '';
+            let hasSelection = false;
+
+            Array.from(selectElement.options).forEach(option => {
+                const optionDiv = document.createElement('div');
+                optionDiv.className = 'custom-select-option';
+                optionDiv.textContent = option.textContent;
+                optionDiv.dataset.value = option.value;
+                optionDiv.setAttribute('role', 'option');
+
+                if (option.selected && option.value) {
+                    selectedValueEl.textContent = option.textContent;
+                    optionDiv.classList.add('selected');
+                    hasSelection = true;
+                }
+
+                optionDiv.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectElement.value = option.value;
+                    selectedValueEl.textContent = option.textContent;
+                    container.classList.remove('open');
+                    trigger.setAttribute('aria-expanded', 'false');
+
+                    optionsPanel.querySelectorAll('.custom-select-option').forEach(opt => opt.classList.remove('selected'));
+                    optionDiv.classList.add('selected');
+
+                    selectElement.dispatchEvent(new Event('change'));
+                });
+                optionsPanel.appendChild(optionDiv);
+            });
+
+            if (!hasSelection) {
+                selectedValueEl.textContent = selectElement.options[0] ? selectElement.options[0].textContent : '...';
+            }
+        };
+
+        trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = container.classList.toggle('open');
+            trigger.setAttribute('aria-expanded', isOpen);
+        });
+        
+        const observer = new MutationObserver(populateOptions);
+        observer.observe(selectElement, { childList: true });
+        populateOptions();
+    }
+
+
+    window.onload = async () => {
+        // NEW: Initialize all custom selects
+        document.querySelectorAll('.sidebar-content select').forEach(createCustomSelect);
+
+        try {
+            const res = await fetch(`${API_BASE}/degrees`);
+            if (!res.ok) throw new Error('Failed to load degrees.');
+            const data = await res.json();
+            const degreeSelect = getEl('degree');
+            degreeSelect.innerHTML = '<option value="">Select Degree</option>';
+            data.degrees.forEach(deg => {
+                degreeSelect.innerHTML += `<option value="${deg}">${deg}</option>`;
+            });
+        } catch (error) {
+            showNotification(error.message);
+        }
+        openTab('chat');
+        handleSidebar();
+    };
+    
+    function handleSidebar() {
+        const sidebar = getEl('sidebar');
+        if (sidebar.classList.contains('collapsed')) {
+             document.body.classList.remove('sidebar-expanded');
+        } else {
+             document.body.classList.add('sidebar-expanded');
+        }
+    }
+
+    async function updateSubjects() {
+        const degree = getEl('degree').value;
+        const year = getEl('year').value;
+        const subjectSelect = getEl('subject');
+        
+        // The MutationObserver will handle the UI update automatically when innerHTML changes
+        subjectSelect.innerHTML = '<option value="">Select Subject</option>';
+
+        if (!degree || !year) return;
+        try {
+            const res = await fetch(`${API_BASE}/subjects?degree=${degree}&year=${year}`);
+            if (!res.ok) throw new Error('Failed to load subjects.');
+            const data = await res.json();
+            
+            data.subjects.forEach(sub => {
+                subjectSelect.innerHTML += `<option value="${sub}">${sub}</option>`;
+            });
+        } catch (error) {
+            showNotification(error.message);
+        }
+    }
+    
+    getEl('degree').addEventListener('change', updateSubjects);
+    getEl('year').addEventListener('change', updateSubjects);
+    
+    const chatInput = getEl('chat-input');
+    chatInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendQuery();
+        }
+    });
+
+    chatInput.addEventListener('input', () => {
+        chatInput.style.height = 'auto';
+        const computedStyle = window.getComputedStyle(chatInput);
+        const lineHeight = parseFloat(computedStyle.lineHeight);
+        const maxHeight = (lineHeight * 5) + parseFloat(computedStyle.paddingTop) + parseFloat(computedStyle.paddingBottom);
+        chatInput.style.height = `${Math.min(chatInput.scrollHeight, maxHeight)}px`;
+    });
+
+    const sidebar = getEl('sidebar');
+    sidebar.addEventListener('mouseenter', () => {
+        sidebar.classList.remove('collapsed');
+        handleSidebar();
+    });
+    sidebar.addEventListener('mouseleave', () => {
+        sidebar.classList.add('collapsed');
+        handleSidebar();
+    });
+   // Initialize sidebar state on page load
+    sidebar.classList.add('collapsed');
+
+
+    function openTab(tabName) {
+        document.querySelectorAll('.tab').forEach(tab => tab.classList.add('hidden'));
+        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+        getEl(tabName).classList.remove('hidden');
+        document.querySelector(`button[onclick="openTab('${tabName}')"]`).classList.add('active');
+    }
+
+    function getCommonRequestData() {
+        const degree = getEl('degree').value;
+        const year = getEl('year').value;
+        const subject = getEl('subject').value;
+        const selectedPdfs = ['All'];
+        if (!degree || !year || !subject) {
+            showNotification('Please select degree, year, and subject first.');
+            return null;
+        }
+        return { degree, year, subject, selected_pdfs: selectedPdfs };
+    }
+
+    async function sendQuery() {
+    const queryText = chatInput.value.trim();
+    if (!queryText) {
+        showNotification('Please enter a question.');
+        return;
+    }
+    const requestData = getCommonRequestData();
+    if (!requestData) return;
+
+    // Display user message
+    getEl('chat-welcome').classList.add('hidden');
+    getEl('chat-history-container').classList.remove('hidden');
+    const history = getEl('chat-history');
+    history.innerHTML += `<div class="message flex justify-end group fade-in"><div class="bg-amber-400/60 text-white p-2.5 rounded-2xl rounded-br-lg max-w-[70%]">${queryText}</div></div>`;
+    chatInput.value = '';
+    chatInput.style.height = 'auto';
+    history.parentElement.scrollTop = history.parentElement.scrollHeight;
+
+    chatHistory.push({ role: 'user', content: queryText });
+
+    // Create a placeholder for the assistant's streaming response
+    const assistantMessageId = `assistant-msg-${Date.now()}`;
+    const assistantIconId = `assistant-icon-${Date.now()}`;
+    history.innerHTML += `
+        <div class="message flex items-start gap-3 fade-in">
+            <div id="${assistantIconId}" class="bg-black/30 w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center text-lg font-bold relative">
+                 <span class="gradient-text">L</span>
+            </div>
+            <div id="${assistantMessageId}" class="p-4 rounded-2xl rounded-bl-lg max-w-[90%] prose prose-invert bg-transperant"></div>
+        </div>`;
+    history.parentElement.scrollTop = history.parentElement.scrollHeight;
+    
+    const assistantIcon = getEl(assistantIconId);
+    assistantIcon.classList.add('assistant-loader');
+
+    const assistantResponseContainer = getEl(assistantMessageId);
+    let fullResponse = "";
+
+    try {
+        const res = await fetch(`${API_BASE}/query`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...requestData, query_text: queryText, chat_history: chatHistory })
+        });
+
+        if (!res.ok) {
+            const errorData = await res.json();
+            throw new Error(errorData.detail || 'Failed to get a response.');
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            
+            const chunk = decoder.decode(value, { stream: true });
+            fullResponse += chunk;
+
+            assistantResponseContainer.innerHTML = processResponse(fullResponse);
+            
+            history.parentElement.scrollTop = history.parentElement.scrollHeight;
+        }
+
+        chatHistory.push({ role: 'assistant', content: fullResponse });
+        Prism.highlightAll(); 
+
+    } catch (error) {
+        assistantResponseContainer.innerHTML = `<p class="text-red-400">Error: ${error.message}</p>`;
+        chatHistory.pop(); 
+    } finally {
+        assistantIcon.classList.remove('assistant-loader');
+        history.parentElement.scrollTop = history.parentElement.scrollHeight;
+    }
+}
+
+    function processResponse(response) {
+        let processedResponse = marked.parse(response);
+        const codeTagRegex = /<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g;
+        processedResponse = processedResponse.replace(codeTagRegex, (match, language, codeContent) => {
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = codeContent;
+            const decodedCode = tempDiv.textContent || tempDiv.innerText || "";
+            return renderCodeWidget(decodedCode, language);
+        });
+        return processedResponse;
+    }
+
+    function renderCodeWidget(code, language) {
+        if (!code) return '';
+        const prismLanguage = language === 'code' ? 'text' : language;
+        // Proper HTML escaping for the code content
+        const escapedCode = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `
+            <div class="code-container">
+                <pre><code class="language-${prismLanguage}">${escapedCode.trim()}</code></pre>
+                <button class="copy-button" onclick="copyToClipboard(this)">Copy</button>
+            </div>`;
+    }
+
+    function copyToClipboard(button) {
+        const pre = button.previousElementSibling;
+        const code = pre.querySelector('code').textContent;
+        navigator.clipboard.writeText(code).then(
+            () => showNotification('Code copied to clipboard!', 'success'),
+            () => showNotification('Failed to copy code.', 'error')
+        );
+    }
+
+    async function startQuiz() {
+        const requestData = getCommonRequestData();
+        if (!requestData) return;
+        const numQuestions = getEl('num-questions-quiz').value;
+
+        getEl('quiz-loader').classList.remove('hidden');
+        getEl('quiz-setup').classList.add('hidden');
+        getEl('quiz-container').classList.add('hidden');
+        getEl('quiz-result').classList.add('hidden');
+
+        setTimeout(async () => {
+            try {
+                const res = await fetch(`${API_BASE}/generate_quiz`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...requestData, num_questions: numQuestions })
+                });
+                if (!res.ok) {
+                    const errorData = await res.json();
+                    throw new Error(errorData.detail || 'Failed to generate quiz.');
+                }
+                const data = await res.json();
+                if (!data.quiz || !data.quiz.length) throw new Error('Empty quiz generated.');
+                quizData = data.quiz;
+                currentQuestionIndex = 0;
+                userAnswers = new Array(quizData.length).fill(null);
+                getEl('quiz-container').classList.remove('hidden');
+                displayQuestion();
+            } catch (error) {
+                showNotification(error.message);
+                getEl('quiz-setup').classList.remove('hidden');
+            } finally {
+                getEl('quiz-loader').classList.add('hidden');
+            }
+        }, 4000);
+    }
+
+    function displayQuestion() {
+        if (currentQuestionIndex >= quizData.length) return;
+        const question = quizData[currentQuestionIndex];
+        const container = getEl('quiz-container');
+        const progress = ((currentQuestionIndex) / quizData.length) * 100;
+        
+        let optionsHTML = '';
+        question.options.forEach((option, index) => {
+            const optionId = `option-${index}`;
+            optionsHTML += `<div><input type="radio" id="${optionId}" name="quiz-option" value="${option}" class="radio-button hidden"><label for="${optionId}" class="quiz-option-label">${option}</label></div>`;
+        });
+        
+        container.innerHTML = `
+            <div class="glass-panel p-6 sm:p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <p class="text-neutral-400 text-sm mb-2">Question ${currentQuestionIndex + 1} of ${quizData.length}</p>
+                        <div class="quiz-progress-bar w-48 h-2 bg-white/10 rounded-full overflow-hidden"><div class="quiz-progress-bar-inner" style="width: ${progress}%"></div></div>
+                    </div>
+                    <button onclick="restartQuiz()" class="secondary-btn text-sm py-2 px-4">New Quiz</button>
+                </div>
+                <p class="text-xl font-semibold mt-1 text-white mb-6">${question.question}</p>
+                <div class="space-y-4">${optionsHTML}</div>
+                <div id="quiz-feedback" class="mt-6"></div>
+                <div class="flex flex-col sm:flex-row justify-between items-center mt-8 gap-4">
+                    <button onclick="backQuestion()" class="secondary-btn w-full sm:w-auto ${currentQuestionIndex === 0 ? 'invisible' : ''}">Back</button>
+                    <div class="flex w-full sm:w-auto gap-4">
+                        <button id="skip-btn" onclick="skipQuestion()" class="secondary-btn w-1/2 sm:w-auto">Skip</button>
+                        <button onclick="submitAnswer()" class="primary-btn w-1/2 sm:w-auto flex-grow">Submit</button>
+                    </div>
+                </div>
+            </div>`;
+    }
+    
+    function skipQuestion() {
+        userAnswers[currentQuestionIndex] = 'skipped';
+        if (currentQuestionIndex < quizData.length - 1) {
+            nextQuestion();
+        } else {
+            showResults();
+        }
+    }
+
+    function submitAnswer() {
+        const selectedOption = document.querySelector('input[name="quiz-option"]:checked');
+        if (!selectedOption) {
+            showNotification('Please select an answer.');
+            return;
+        }
+        userAnswers[currentQuestionIndex] = selectedOption.value;
+        showFeedback();
+    }
+
+    function showFeedback() {
+        const question = quizData[currentQuestionIndex];
+        const isCorrect = userAnswers[currentQuestionIndex] === question.correct_answer;
+        const feedbackDiv = getEl('quiz-feedback');
+        
+        feedbackDiv.innerHTML = `
+            <div class="p-4 rounded-xl ${isCorrect ? 'bg-green-500/10 text-green-300' : 'bg-red-500/10 text-red-300'} border ${isCorrect ? 'border-green-500/20' : 'border-red-500/20'}">
+                <p class="font-bold text-lg">${isCorrect ? 'Correct!' : 'Incorrect.'}</p>
+                <p class="mt-1">The correct answer is: <strong>${question.correct_answer}</strong></p>
+                <p class="mt-3 text-sm text-neutral-400">${question.description}</p>
+            </div>`;
+
+        document.querySelectorAll('input[name="quiz-option"]').forEach(input => input.disabled = true);
+        getEl('skip-btn').classList.add('hidden');
+        const container = getEl('quiz-container');
+        const submitButton = container.querySelector('button.primary-btn');
+        submitButton.textContent = currentQuestionIndex < quizData.length - 1 ? 'Next Question' : 'Show Results';
+        submitButton.setAttribute('onclick', currentQuestionIndex < quizData.length - 1 ? 'nextQuestion()' : 'showResults()');
+    }
+
+    function nextQuestion() {
+        currentQuestionIndex++;
+        displayQuestion();
+    }
+
+    function backQuestion() {
+        if (currentQuestionIndex > 0) {
+            currentQuestionIndex--;
+            displayQuestion();
+        }
+    }
+
+    function showResults() {
+        getEl('quiz-container').classList.add('hidden');
+        const resultDiv = getEl('quiz-result');
+        resultDiv.classList.remove('hidden');
+
+        const score = userAnswers.reduce((acc, answer, i) => acc + (answer === quizData[i].correct_answer ? 1 : 0), 0);
+        const percentage = quizData.length > 0 ? (score / quizData.length) * 100 : 0;
+        const radius = 52;
+        const circumference = 2 * Math.PI * radius;
+        const offset = circumference - (percentage / 100) * circumference;
+
+        resultDiv.innerHTML = `
+            <div class="text-center glass-panel p-8 flex flex-col items-center">
+                <h3 class="text-3xl font-bold mb-4 text-white">Quiz Completed!</h3>
+                <div class="progress-circle my-4 relative w-[150px] h-[150px]">
+                    <svg class="transform -rotate-90" width="150" height="150" viewBox="0 0 120 120">
+                        <circle class="stroke-current text-white/10" stroke-width="10" fill="transparent" r="${radius}" cx="60" cy="60"></circle>
+                        <circle class="progress-circle-fg" stroke-width="10" stroke-linecap="round" fill="transparent" r="${radius}" cx="60" cy="60" style="stroke-dasharray:${circumference}; stroke-dashoffset:${circumference}; transition: stroke-dashoffset 1s ease-out;" id="progress-fg"></circle>
+                    </svg>
+                    <div class="absolute inset-0 flex items-center justify-center text-2xl font-extrabold text-white">${score}/${quizData.length}</div>
+                </div>
+                <p class="text-xl text-neutral-300 mb-6">You scored ${Math.round(percentage)}%</p>
+                <button onclick="restartQuiz()" class="primary-btn">Restart Quiz</button>
+            </div>`;
+        
+        setTimeout(() => { getEl('progress-fg').style.strokeDashoffset = offset; }, 100);
+    }
+
+    function restartQuiz() {
+        getEl('quiz-result').classList.add('hidden');
+        getEl('quiz-container').classList.add('hidden');
+        getEl('quiz-setup').classList.remove('hidden');
+    }
+
+    async function generateEssay() {
+        const requestData = getCommonRequestData();
+        if (!requestData) return;
+        const numQuestions = getEl('num-questions-essay').value;
+
+        getEl('essay-loader').classList.remove('hidden');
+        getEl('essay-output').innerHTML = '';
+        getEl('essay-setup').classList.add('hidden');
+
+        setTimeout(async () => {
+            try {
+                const res = await fetch(`${API_BASE}/generate_essay`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...requestData, num_questions: numQuestions })
+                });
+                if (!res.ok) {
+                    const errorData = await res.json();
+                    throw new Error(errorData.detail || 'Failed to generate essay questions.');
+                }
+                const data = await res.json();
+                if (!data.essays || !data.essays.length) throw new Error('Empty essay questions generated.');
+                
+                const output = getEl('essay-output');
+                let outputHTML = `
+                    <div class="flex justify-end mb-4">
+                        <button onclick="restartEssay()" class="secondary-btn">New Essay Questions</button>
+                    </div>
+                `;
+                data.essays.forEach((item, i) => {
+                    const processedAnswer = processResponse(item.answer);
+                    outputHTML += `
+                        <div class="glass-panel p-6 mb-6">
+                            <h3 class="text-xl font-semibold text-neutral-100 mb-4">Question ${i + 1}: ${item.question}</h3>
+                            <div class="prose prose-invert max-w-none text-neutral-300">${processedAnswer}</div>
+                        </div>`;
+                });
+                output.innerHTML = outputHTML;
+                Prism.highlightAll();
+            } catch (error) {
+                showNotification(error.message);
+                getEl('essay-setup').classList.remove('hidden');
+            } finally {
+                getEl('essay-loader').classList.add('hidden');
+            }
+        }, 4000);
+    }
+
+    function restartEssay() {
+        getEl('essay-output').innerHTML = '';
+        getEl('essay-setup').classList.remove('hidden');
+    }
+</script>
+</body>
+</html>
+

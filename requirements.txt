@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+gradio  # If needed for reference, but we'll remove it
+chromadb
+llama-index
+llama-index-embeddings-huggingface
+llama-index-llms-groq
+python-dotenv
+pydantic
+llama-index-vector-stores-chroma
+
+# requirements.txt
+

@@ -1,0 +1,415 @@
+import os
+import json
+import re
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from llama_index.core.memory import ChatMemoryBuffer
+from llama_index.core.llms import ChatMessage, MessageRole
+from pydantic import BaseModel
+from typing import List, Optional
+import chromadb
+from llama_index.core import VectorStoreIndex, PromptTemplate
+from llama_index.vector_stores.chroma import ChromaVectorStore
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.llms.groq import Groq
+from llama_index.core.vector_stores import MetadataFilters, ExactMatchFilter
+from llama_index.core import Settings
+from fastapi.responses import StreamingResponse
+from typing import AsyncIterator
+import random
+# --- 1. ADDED IMPORTS FOR CACHING ---
+from cachetools import TTLCache
+from cachetools.keys import hashkey
+import asyncio
+
+load_dotenv()
+
+app = FastAPI(title="University AI Study Assistant API")
+
+# CORS for frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Load index from ChromaDB
+db = chromadb.PersistentClient(path="./chroma_db")
+chroma_collection = db.get_collection("university_ai")
+embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
+index = VectorStoreIndex.from_vector_store(
+    ChromaVectorStore(chroma_collection=chroma_collection),
+    embed_model=embed_model,
+)
+
+# Initialize LLM
+llm = Groq(
+    # NOTE: Corrected model to a current, supported one to prevent errors.
+    model="llama-3.1-8b-instant",
+    api_key=os.environ.get("GROQ_API_KEY"),
+    temperature=0.6,
+    top_p=0.9
+)
+
+Settings.llm = llm
+Settings.embed_model = embed_model
+
+# --- 2. INITIALIZED CACHE ---
+# Create a cache that holds up to 1,000 items, and each item "lives" for 900 seconds (15 minutes)
+cache = TTLCache(maxsize=1000, ttl=900)
+
+def _clean_and_parse_json(llm_response_text: str):
+    start_brace = llm_response_text.find('{')
+    start_bracket = llm_response_text.find('[')
+    
+    if start_brace == -1 and start_bracket == -1:
+        raise ValueError("No JSON object or list found in the response.")
+        
+    if start_brace == -1:
+        start_index = start_bracket
+    elif start_bracket == -1:
+        start_index = start_brace
+    else:
+        start_index = min(start_brace, start_bracket)
+
+    end_brace = llm_response_text.rfind('}')
+    end_bracket = llm_response_text.rfind(']')
+    
+    if end_brace == -1 and end_bracket == -1:
+        raise ValueError("Incomplete JSON object or list in the response.")
+
+    end_index = max(end_brace, end_bracket) + 1
+    
+    json_str = llm_response_text[start_index:end_index]
+    
+    try:
+        return json.loads(json_str)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Failed to decode JSON. Error: {e}. Raw text was: {json_str}")
+
+def _load_pregenerated_quiz(degree: str, year: str, subject: str, num_questions: int) -> Optional[List[dict]]:
+    """
+    Tries to load a pre-generated quiz from a 'quizes.txt' file in the subject folder.
+    """
+    try:
+        file_path = os.path.join('./data', degree, f"Year_{year}", subject, 'quizes.txt')
+
+        if not os.path.exists(file_path):
+            return None
+
+        with open(file_path, 'r', encoding='utf-8') as f:
+            quiz_data = json.load(f)
+
+        if isinstance(quiz_data, list) and len(quiz_data) >= num_questions:
+            return random.sample(quiz_data, num_questions)
+
+    except (FileNotFoundError, json.JSONDecodeError, TypeError):
+        return None
+    
+    return None
+
+# --- NEW HELPER FUNCTION TO LOAD ESSAYS FROM FILE ---
+def _load_pregenerated_essays(degree: str, year: str, subject: str, num_questions: int) -> Optional[List[dict]]:
+    """
+    Tries to load pre-generated essays from an 'essays.txt' file in the subject folder.
+    """
+    try:
+        file_path = os.path.join('./data', degree, f"Year_{year}", subject, 'essays.txt')
+
+        if not os.path.exists(file_path):
+            return None
+
+        with open(file_path, 'r', encoding='utf-8') as f:
+            essay_data = json.load(f)
+
+        if isinstance(essay_data, list) and len(essay_data) >= num_questions:
+            return random.sample(essay_data, num_questions)
+
+    except (FileNotFoundError, json.JSONDecodeError, TypeError):
+        return None
+    
+    return None
+
+
+def create_dynamic_filters(degree: str, year: str, subject: str, selected_pdfs: Optional[List[str]] = None):
+    filters = [
+        ExactMatchFilter(key="degree", value=degree),
+        ExactMatchFilter(key="year", value=str(year)),
+        ExactMatchFilter(key="subject", value=subject),
+    ]
+    if selected_pdfs and "All" not in selected_pdfs:
+        if len(selected_pdfs) == 1:
+            filters.append(ExactMatchFilter(key="file_name", value=selected_pdfs[0]))
+    return MetadataFilters(filters=filters)
+
+class ChatMessageRequest(BaseModel):
+    role: str
+    content: str
+
+class QueryRequest(BaseModel):
+    degree: str
+    year: str
+    subject: str
+    selected_pdfs: List[str]
+    query_text: str
+    chat_history: List[ChatMessageRequest]
+
+
+async def stream_chat_engine_func(degree: str, year: str, subject: str, selected_pdfs: List[str], query_text: str, chat_history: List[ChatMessageRequest]) -> AsyncIterator[str]:
+    if not all([degree, year, subject, selected_pdfs]):
+        yield "Error: Missing required fields: degree, year, subject, and selected_pdfs."
+        return
+    if not index:
+        yield "Error: Vector index is not available."
+        return
+
+    filters = create_dynamic_filters(degree, year, subject, selected_pdfs)
+    
+    role_mapping = {"user": MessageRole.USER, "assistant": MessageRole.ASSISTANT}
+    history = [ChatMessage(role=role_mapping.get(msg.role.lower(), MessageRole.USER), content=msg.content) for msg in chat_history]
+    memory = ChatMemoryBuffer.from_defaults(chat_history=history, token_limit=3000)
+
+    system_prompt = (
+         "You are a warm, supportive university study assistant who explains concepts clearly and step by step. "
+         "Your creator name is Lekshan Rajapaksha"
+         "when answer is not from the context ,say it's from general knowledge"
+         "Always write in a friendly, encouraging tone, but keep answers focused and easy to read. \n\n"
+         "### Formatting Rules:\n"
+         "- Use Markdown for structure.\n"
+         "- Start each main idea with a **clear heading** (###).\n"
+         "- Highlight **important keywords** with bold (**word**).\n"
+         "- Use bulleted lists for clarity, with one idea per line.\n"
+         "- Leave blank lines between paragraphs and lists to improve readability.\n\n"
+         "### Style Guidelines:\n"
+         "- Break explanations into small, digestible chunks.\n"
+         "- Where helpful, include short examples, formulas, or analogies.\n"
+         "- Keep language simple, avoiding jargon unless necessary (and define it if used).\n"
+         "- When the answer is based on provided context, clearly connect the explanation to it.\n"
+         "- If context does not contain the answer, say it’s from general knowledge.\n"
+         "- Conclude with a supportive question like: "
+         "'Would you like me to show a worked example?' or 'Shall I explain this in more detail?'\n\n"
+         "---------------------\n"
+         "Context:\n{context_str}\n\n"
+         "---------------------\n"
+         "Question:\n{query_str}\n\n"
+         "Answer (well-formatted with Markdown headers and clear line breaks):"
+    )
+
+    chat_engine = index.as_chat_engine(
+        chat_mode="context",
+        memory=memory,
+        system_prompt=system_prompt,
+        filters=filters,
+        similarity_top_k=5,
+        streaming=True
+    )
+    
+    response_stream = await chat_engine.astream_chat(query_text)
+    
+    async for token in response_stream.async_response_gen():
+        yield token
+
+def generate_quiz_func(degree: str, year: str, subject: str, selected_pdfs: List[str], num_questions: int):
+    pregen_quiz = _load_pregenerated_quiz(degree, year, subject, num_questions)
+    if pregen_quiz is not None:
+        print(f"✅ Success: Serving {num_questions} pre-generated questions for {subject}.")
+        return pregen_quiz
+
+    print(f"ℹ️ Info: Pre-generated quiz for {subject} not found or insufficient. Generating with AI.")
+
+    if not all([degree, year, subject]):
+        raise HTTPException(status_code=400, detail="Please provide degree, year, and subject.")
+
+    filters = create_dynamic_filters(degree, year, subject, selected_pdfs)
+    
+    retriever = index.as_retriever(filters=filters, similarity_top_k=25)
+    retrieved_nodes = retriever.retrieve("key concepts, main topics, and important details from the course material")
+    
+    if selected_pdfs and "All" not in selected_pdfs:
+        retrieved_nodes = [node for node in retrieved_nodes if node.metadata.get("file_name") in selected_pdfs]
+    
+    if not retrieved_nodes:
+        raise HTTPException(status_code=404, detail="No documents found for the selected criteria.")
+        
+    context_str = "\n\n".join([r.get_content() for r in retrieved_nodes])
+
+    quiz_generation_prompt = PromptTemplate(
+        "You are an expert Instructional Designer creating a university-level multiple-choice quiz with {num_questions} questions, derived EXCLUSIVELY from the provided context. "
+        "Your questions must target higher-order thinking (Applying, Analyzing, Evaluating). Avoid simple recall. "
+        "Incorrect options (distractors) must be plausible but based on common misconceptions. "
+        "Do NOT ask questions about document metadata (e.g., lecture week, PDF names, page numbers). "
+        "Your response MUST be ONLY a valid JSON list of objects. Do not include any other text or markdown fences. "
+        "Each object must have: 'question' (string), 'options' (list of 4 strings), 'correct_answer' (string), and 'description' (string explanation). "
+        "**Crucially, ensure all special characters within JSON strings, such as newlines, are properly escaped (e.g., 'line one\\nline two').**\n\n"
+        "---------------------\n"
+        "Context:\n{context_str}\n\n"
+        "---------------------\n"
+        "JSON Quiz Output:"
+    )
+
+    formatted_prompt = quiz_generation_prompt.format(num_questions=num_questions, context_str=context_str)
+    try:
+        response = llm.complete(formatted_prompt)
+        quiz_data = _clean_and_parse_json(str(response))
+        
+        if not isinstance(quiz_data, list):
+                 raise ValueError("Generated JSON is not a list.")
+
+        return quiz_data[:num_questions]
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate or parse quiz: {str(e)}")
+
+# --- UPDATED ESSAY GENERATION FUNCTION ---
+def generate_essay_func(degree: str, year: str, subject: str, selected_pdfs: List[str], num_questions: int):
+    # 1. Attempt to load pre-generated essays first
+    pregen_essays = _load_pregenerated_essays(degree, year, subject, num_questions)
+    if pregen_essays is not None:
+        print(f"✅ Success: Serving {num_questions} pre-generated essays for {subject}.")
+        return pregen_essays
+    
+    # 2. If it fails, fall back to AI generation
+    print(f"ℹ️ Info: Pre-generated essays for {subject} not found or insufficient. Generating with AI.")
+
+    if not all([degree, year, subject]):
+        raise HTTPException(status_code=400, detail="Please provide degree, year, and subject.")
+
+    filters = create_dynamic_filters(degree, year, subject, selected_pdfs)
+    retriever = index.as_retriever(filters=filters, similarity_top_k=max(15, num_questions * 4))
+    retrieved_nodes = retriever.retrieve("complex themes, key arguments, and main topics suitable for essay questions")
+    
+    if selected_pdfs and "All" not in selected_pdfs:
+        retrieved_nodes = [node for node in retrieved_nodes if node.metadata.get("file_name") in selected_pdfs]
+    
+    if not retrieved_nodes:
+        raise HTTPException(status_code=404, detail="No documents found for the selected criteria.")
+
+    context_str = "\n\n".join([r.get_content() for r in retrieved_nodes])
+    
+    essay_prompt = PromptTemplate(
+        "You are a university professor creating an exam. Generate {num_questions} insightful, open-ended essay questions based ONLY on the context provided. "
+        "For each question, provide a comprehensive, well-structured model answer that is several paragraphs long. "
+        "Your response MUST be ONLY a valid JSON list of objects. Do not include any other text or markdown fences. "
+        "Each object must have two keys: 'question' (string) and 'answer' (string). "
+        "**Crucially, ensure all special characters within JSON strings, such as newlines, are properly escaped (e.g., 'line one\\nline two').**\n\n"
+        "---------------------\n"
+        "Context:\n{context_str}\n\n"
+        "---------------------\n"
+        "JSON Essay Questions and Answers Output:"
+    )
+
+    formatted_prompt = essay_prompt.format(num_questions=num_questions, context_str=context_str)
+    try:
+        response = llm.complete(formatted_prompt)
+        essay_data = _clean_and_parse_json(str(response))
+        
+        if not isinstance(essay_data, list):
+                 raise ValueError("Generated JSON is not a list.")
+
+        if not essay_data:
+            raise ValueError("Empty essay data generated.")
+        return essay_data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate essays: {str(e)}")
+
+class GenerateRequest(BaseModel):
+    degree: str
+    year: str
+    subject: str
+    selected_pdfs: List[str]
+    num_questions: int
+
+# --- 3. REPLACED /query ENDPOINT WITH CACHING LOGIC ---
+@app.post("/query")
+async def query(request: QueryRequest):
+    # Create a unique key for the request based on its content.
+    # This ensures that a question for a different subject is not mixed up.
+    cache_key = hashkey(
+        request.degree,
+        request.year,
+        request.subject,
+        tuple(request.selected_pdfs), # Lists must be converted to tuples to be hashable
+        request.query_text
+    )
+
+    # --- HANDLE CACHE HIT ---
+    if cache_key in cache:
+        print(f"✅ Cache HIT for query: '{request.query_text}'")
+        cached_chunks = cache[cache_key]
+
+        # Define a new generator that streams the cached chunks
+        async def stream_cached_response():
+            for chunk in cached_chunks:
+                yield chunk
+                await asyncio.sleep(0.001) # Small sleep to ensure chunks are sent progressively
+
+        return StreamingResponse(stream_cached_response(), media_type="text/event-stream")
+
+    # --- HANDLE CACHE MISS ---
+    print(f"ℹ️ Cache MISS for query: '{request.query_text}'")
+    
+    # This generator will stream the response to the user AND save the chunks for caching
+    async def stream_and_cache_response():
+        all_chunks = []
+        # Call the original function that talks to the Groq API
+        async for token in stream_chat_engine_func(
+            request.degree,
+            request.year,
+            request.subject,
+            request.selected_pdfs,
+            request.query_text,
+            request.chat_history,
+        ):
+            all_chunks.append(token) # Save chunk for caching
+            yield token              # Stream chunk to the user
+        
+        # After the stream is complete, save the full response to the cache
+        cache[cache_key] = all_chunks
+
+    return StreamingResponse(stream_and_cache_response(), media_type="text/event-stream")
+
+@app.get("/degrees")
+def get_degrees():
+    data_path = './data'
+    if os.path.exists(data_path):
+        degrees = [d for d in os.listdir(data_path) if os.path.isdir(os.path.join(data_path, d))]
+        return {"degrees": degrees}
+    return {"degrees": []}
+
+@app.get("/subjects")
+def get_subjects(degree: str, year: str):
+    if not degree or not year:
+        raise HTTPException(status_code=400, detail="Degree and year required.")
+    year_folder = f"Year_{year}"
+    subject_path = os.path.join('./data', degree, year_folder)
+    if os.path.exists(subject_path):
+        subjects = [s for s in os.listdir(subject_path) if os.path.isdir(os.path.join(subject_path, s))]
+        return {"subjects": subjects}
+    return {"subjects": []}
+
+@app.get("/pdfs")
+def get_pdfs(degree: str, year: str, subject: str):
+    if not all([degree, year, subject]):
+        raise HTTPException(status_code=400, detail="Degree, year, and subject required.")
+    pdf_path = os.path.join('./data', degree, f"Year_{year}", subject)
+    if os.path.exists(pdf_path):
+        pdfs = [f for f in os.listdir(pdf_path) if f.lower().endswith('.pdf')]
+        return {"pdfs": ["All"] + pdfs}
+    return {"pdfs": []}
+
+@app.post("/generate_quiz")
+def generate_quiz(request: GenerateRequest):
+    quiz_data = generate_quiz_func(request.degree, request.year, request.subject, request.selected_pdfs, request.num_questions)
+    return {"quiz": quiz_data}
+
+@app.post("/generate_essay")
+def generate_essay(request: GenerateRequest):
+    essay_data = generate_essay_func(request.degree, request.year, request.subject, request.selected_pdfs, request.num_questions)
+    return {"essays": essay_data}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
