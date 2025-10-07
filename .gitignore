@@ -1,0 +1,10 @@
+# Python runtime files
+__pycache__/
+*.pyc
+.env
+venv/
+*.egg-info/
+
+# Local data and database (we'll upload the DB manually)
+/data/
+/chroma_db/
