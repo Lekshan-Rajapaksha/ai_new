@@ -4,10 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>University AI Study Assistant</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <meta name="description" content="Your AI-powered university study partner — chat, quiz, and essay practice.">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked-katex-extension@5.0.0/lib/index.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
@@ -16,853 +19,1380 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup.min.js"></script>
     <style>
+        :root {
+            --bg: #1A1614;
+            --surface: #231c18;
+            --surface2: #2d2420;
+            --border: rgba(255,255,255,0.08);
+            --amber: #f59e0b;
+            --amber-light: #fbbf24;
+            --amber-dim: rgba(245,158,11,0.15);
+            --amber-glow: rgba(245,158,11,0.25);
+            --text: #e5e1dc;
+            --text-muted: #8c8682;
+            --text-dim: #b5b0ab;
+            --pink: #ec4899;
+            --sidebar-w: 280px;
+            --sidebar-collapsed: 72px;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
         html, body { height: 100%; overflow: hidden; }
-        body { 
-            font-family: 'Inter', sans-serif; 
-            color: #e5e1dc; 
-            background-color: #1A1614;
-            background-image: radial-gradient(circle at top left, rgba(245, 158, 11, 0.1), transparent 30%),
-                              radial-gradient(circle at bottom right, rgba(236, 72, 153, 0.1), transparent 30%);
-        }
-        .message h3 { font-size: 1.25rem; font-weight: 600; color: #f5f5f5; margin: 1rem 0 0.5rem; }
-        .message strong { font-weight: 700; color: #f5f5f5; }
-        .message ul { list-style-type: disc; list-style-position: outside; padding-left: 1.5rem; margin-top: 0.5rem; }
-        .message li { margin-bottom: 0.25rem; }
-        .custom-scrollbar::-webkit-scrollbar { width: 0px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
-        
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
-
-        .loader { border: 4px solid rgba(255, 255, 255, 0.1); border-left-color: #f59e0b; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        .assistant-loader::before {
-            content: ''; position: absolute; inset: 0; border-radius: 50%;
-            border: 3px solid rgba(245, 158, 11, 0.5); border-top-color: #ec4899;
-            animation: spin 1s linear infinite;
+        body {
+            font-family: 'Google Sans', 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
         }
 
-        /* Glassmorphism Panel Style */
-        .glass-panel {
-            background: rgba(45, 35, 28, 0.6);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 1.5rem; /* 24px */
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-        }
-        
-        /* Sidebar Styling */
+        /* ── Scrollbar ── */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
+
+        /* ── Sidebar ── */
         #sidebar {
-            position: fixed;
-            top: 1rem;
-            left: 1rem;
-            height: calc(100vh - 2rem);
-            width: 20rem; /* Decreased width */
-            transition: width 0.3s ease-in-out, transform 0.3s ease-in-out;
-            z-index: 50;
+            width: var(--sidebar-w);
+            height: 100vh;
+            background: rgba(35, 28, 24, 0.7); /* glassmorphism */
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            transition: width 0.25s cubic-bezier(.4,0,.2,1);
+            overflow: visible;
+            position: relative;
+            z-index: 30;
         }
-        #sidebar.collapsed {
-            width: 5.0rem;
-            padding: 0.7rem; /* Adjusted collapsed width */
+        #sidebar.collapsed { width: var(--sidebar-collapsed); }
+        /* Clip only the non-bottom parts to prevent content overflow */
+        .sidebar-top, .sidebar-nav { overflow: hidden; }
+
+
+        .sidebar-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 16px;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
         }
-        #sidebar .sidebar-text {
-            transition: opacity 0.2s ease-in-out, width 0.3s ease-in-out;
+        #menu-btn {
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.2s;
+        }
+        #menu-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+        .sidebar-logo {
+            display: flex; align-items: center; gap: 10px;
             white-space: nowrap; overflow: hidden;
+            opacity: 1; transition: opacity 0.2s;
         }
-        #sidebar .sidebar-content {
-            transition: opacity 0.2s ease-in-out 0.1s; white-space: nowrap;
+        #sidebar.collapsed .sidebar-logo { opacity: 0; pointer-events: none; }
+        .sidebar-logo-icon {
+            width: 32px; height: 32px; flex-shrink: 0;
+            background: linear-gradient(135deg, var(--amber), var(--pink));
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
         }
-        #sidebar.collapsed .sidebar-text,
-        #sidebar.collapsed .sidebar-content {
-            opacity: 0; width: 0; visibility: hidden; pointer-events: none;
+        .sidebar-logo-text { font-weight: 700; font-size: 1rem; color: var(--text); }
+
+        /* Nav */
+        .sidebar-nav { flex: 1; padding: 12px 8px; overflow-y: auto; }
+        .nav-section-label {
+            font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
+            color: var(--text-muted); text-transform: uppercase;
+            padding: 8px 12px 4px;
+            white-space: nowrap; overflow: hidden;
+            opacity: 1; transition: opacity 0.2s;
         }
-        #sidebar.collapsed .logo-container, #sidebar.collapsed .nav-item { justify-content: center; }
-        
-        .nav-item { border-radius: 1rem; }
-        .nav-item.active { background-color: rgba(245, 158, 11, 0.8); color: #fff; }
-        .nav-item:hover:not(.active) { background-color: rgba(255, 255, 255, 0.1); }
-        
-        /* Main Content Padding for floating sidebar */
-        main {
-             padding-left: 6.5rem; /* collapsed sidebar width + margin */
-             transition: padding-left 0.3s ease-in-out;
+        #sidebar.collapsed .nav-section-label { opacity: 0; }
+        .nav-item {
+            display: flex; align-items: center; gap: 14px;
+            padding: 11px 12px; border-radius: 12px;
+            cursor: pointer; border: none; background: transparent;
+            color: var(--text-dim); font-size: 0.92rem; font-weight: 500;
+            width: 100%; text-align: left;
+            white-space: nowrap; overflow: hidden;
+            transition: background 0.15s, color 0.15s;
+            position: relative;
         }
-        body.sidebar-expanded main {
-            padding-left: 21.5rem; /* expanded sidebar width + margin */
+        .nav-item svg { flex-shrink: 0; }
+        .nav-item .nav-label { overflow: hidden; transition: opacity 0.2s, width 0.25s; }
+        #sidebar.collapsed .nav-item .nav-label { opacity: 0; width: 0; }
+        .nav-item:hover { background: rgba(255,255,255,0.07); color: var(--text); }
+        .nav-item.active { background: var(--amber-dim); color: var(--amber-light); }
+        .nav-item.active svg { color: var(--amber); }
+
+        /* Sidebar bottom filters */
+        .sidebar-bottom {
+            border-top: 1px solid var(--border);
+            padding: 12px 8px 16px;
+            overflow: hidden;
         }
-        
-        /* Buttons */
-        .lexora-button {
+        .filter-section { padding: 0 6px; }
+        .filter-label {
+            font-size: 0.72rem; font-weight: 600; letter-spacing: 0.07em;
+            color: var(--text-muted); text-transform: uppercase;
+            margin-bottom: 8px;
+            white-space: nowrap; overflow: hidden;
+            opacity: 1; transition: opacity 0.2s;
+        }
+        #sidebar.collapsed .filter-label { opacity: 0; }
+        .filter-group { display: flex; flex-direction: column; gap: 8px; }
+        #sidebar.collapsed .filter-group { opacity: 0; pointer-events: none; }
+
+        /* Native styled selects */
+        .select-wrap {
+            position: relative;
+        }
+        .select-wrap::after {
+            content: '';
             position: absolute;
-            top: 1.5rem; /* Corresponds to p-6 padding */
-            right: 1.5rem; /* Corresponds to p-6 padding */
-            padding: 0.5rem 1rem;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 9999px;
-            color: white;
-            font-weight: 600;
+            right: 10px; top: 50%; transform: translateY(-50%);
+            width: 0; height: 0;
+            border-left: 4px solid transparent;
+            border-right: 4px solid transparent;
+            border-top: 5px solid var(--text-muted);
+            pointer-events: none;
+            transition: border-top-color 0.2s;
+        }
+        .select-wrap:focus-within::after { border-top-color: var(--amber); }
+        .styled-select {
+            width: 100%;
+            padding: 10px 32px 10px 14px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            color: var(--text);
+            font-size: 0.85rem;
+            font-family: 'Google Sans', 'Inter', sans-serif;
+            cursor: pointer;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+        }
+        .styled-select:hover {
+            background: rgba(255,255,255,0.08);
+            border-color: rgba(245,158,11,0.4);
+        }
+        .styled-select:focus {
+            border-color: var(--amber);
+            box-shadow: 0 0 0 2px rgba(245,158,11,0.2);
+            background: rgba(255,255,255,0.07);
+        }
+        .styled-select option {
+            background: #1e1714;
+            color: var(--text);
+            padding: 8px;
+        }
+        .styled-select option:disabled { color: var(--text-muted); }
+
+
+
+        /* ── Main ── */
+        #main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Top bar */
+        #topbar {
+            height: 64px;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 24px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(26, 22, 20, 0.7); /* glassmorphism */
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            flex-shrink: 0;
+            z-index: 20;
+        }
+        .topbar-title {
+            font-size: 1rem; font-weight: 600; color: var(--text);
+            display: flex; align-items: center; gap: 12px;
+        }
+
+        /* Model switcher */
+        .model-switcher {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 4px 6px;
+            position: relative;
+        }
+        .model-pill {
+            display: flex; align-items: center; gap: 5px;
+            padding: 4px 12px; border-radius: 999px;
+            font-size: 0.78rem; font-weight: 600;
+            cursor: pointer; border: none; background: transparent;
+            color: var(--text-muted); transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .model-pill:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+        .model-pill.active { background: var(--amber); color: #1A1614; }
+        .model-pill.active.gemini { background: linear-gradient(90deg, #4285f4, #ea4335); color: #fff; }
+        .model-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+
+        /* Gemini model sub-dropdown */
+        .gemini-model-wrap { position: relative; }
+        #gemini-sub-select {
+            position: absolute; bottom: calc(100% + 10px); left: 0;
+            background: #1e1714; border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px; padding: 6px; z-index: 500;
+            min-width: 190px;
+            box-shadow: 0 -8px 30px rgba(0,0,0,0.5);
+            display: none;
+        }
+        #gemini-sub-select.open { display: block; animation: fadeSlideUpMenu 0.18s ease-out; }
+        @keyframes fadeSlideUpMenu { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform: translateY(0); } }
+        .gemini-sub-opt {
+            padding: 8px 12px; border-radius: 8px; cursor: pointer;
+            color: var(--text-dim); font-size: 0.82rem; transition: background 0.15s;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .gemini-sub-opt:hover { background: rgba(66,133,244,0.15); color: var(--text); }
+        .gemini-sub-opt.active { background: rgba(66,133,244,0.25); color: #74b0f4; }
+        .gemini-sub-opt .badge { font-size: 0.65rem; background: rgba(66,133,244,0.2); color: #74b0f4; padding: 1px 6px; border-radius: 999px; }
+
+        /* Rate limit banner */
+        #rate-limit-banner {
+            display: none; position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
+            background: #1e1714; border: 1px solid var(--amber);
+            border-radius: 14px; padding: 14px 20px;
+            z-index: 900; min-width: 340px; max-width: 90vw;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.5), 0 0 0 1px rgba(245,158,11,0.2);
+            animation: msgIn 0.3s ease-out;
+        }
+        #rate-limit-banner.show { display: flex; align-items: center; gap: 12px; }
+        .rate-limit-icon { font-size: 1.4rem; flex-shrink: 0; }
+        .rate-limit-text { flex: 1; font-size: 0.85rem; color: var(--text-dim); line-height: 1.4; }
+        .rate-limit-text strong { color: var(--text); }
+        .rate-switch-btn {
+            background: var(--amber); color: #1A1614;
+            border: none; padding: 7px 14px; border-radius: 8px;
+            font-weight: 700; font-size: 0.82rem; cursor: pointer;
+            transition: background 0.2s; white-space: nowrap; flex-shrink: 0;
+        }
+        .rate-switch-btn:hover { background: var(--amber-light); }
+        .rate-dismiss-btn {
+            background: transparent; border: none; color: var(--text-muted);
+            cursor: pointer; font-size: 1rem; padding: 4px; line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .lexora-link {
+            font-size: 0.82rem; font-weight: 600;
+            color: var(--text-muted);
+            background: rgba(255,255,255,0.06);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 5px 14px;
             text-decoration: none;
-            transition: all 0.3s ease;
-            z-index: 10;
+            transition: all 0.2s;
         }
-        .lexora-button:hover {
-            background: rgba(245, 158, 11, 0.8); /* Amber color on hover */
-            color: #1A1614;
-            transform: scale(1.05);
-        }
-        .primary-btn { 
-            background-color: #f59e0b; color: #1A1614; padding: 0.75rem 1.5rem; 
-            border-radius: 0.75rem; font-weight: 700; font-size: 1rem; 
-            transition: all 0.3s ease; border: 1px solid #f59e0b;
-        }
-        .primary-btn:hover { background-color: #fbbf24; transform: translateY(-2px); box-shadow: 0 4px 15px rgba(245, 158, 11, 0.2); }
-        
-        .secondary-btn { 
-            background-color: rgba(255,255,255,0.1); color: white; padding: 0.75rem 1.5rem;
-            border-radius: 0.75rem; font-weight: 600; font-size: 1rem; 
-            transition: all 0.3s ease; border: 1px solid rgba(255,255,255,0.2);
-        }
-        .secondary-btn:hover { background-color: rgba(255,255,255,0.2); }
+        .lexora-link:hover { background: var(--amber-dim); color: var(--amber); border-color: var(--amber); }
 
-        /* Quiz Specific */
-         .radio-button:checked + .quiz-option-label { 
-            background-color: rgba(245, 158, 11, 0.3); color: #fff;
-            border-color: #f59e0b; box-shadow: 0 0 10px rgba(245, 158, 11, 0.2); 
-         }
-         .quiz-option-label { 
-            display: block; width: 100%; text-align: left; padding: 1rem; 
-            background-color: rgba(255,255,255,0.05); border: 2px solid rgba(255,255,255,0.1);
-            border-radius: 0.75rem; cursor: pointer; transition: all 0.2s ease; 
-         }
-         .quiz-option-label:hover { border-color: #f59e0b; background-color: rgba(255,255,255,0.1); }
-         .quiz-progress-bar-inner { background-color: #f59e0b; }
-         .progress-circle-fg { stroke: #f59e0b; }
-        
-        /* Custom Range Slider */
-        .custom-range::-webkit-slider-thumb {
-            -webkit-appearance: none; appearance: none; width: 20px; height: 20px;
-            background: #f59e0b; cursor: pointer; border-radius: 50%;
-        }
-        .custom-range::-moz-range-thumb {
-            width: 20px; height: 20px; background: #f59e0b; cursor: pointer; border-radius: 50%;
-        }
-        
-        /* NEW: Custom Select Dropdown Styles */
-        .custom-select-container { position: relative; }
-        .custom-select-trigger {
-            display: flex; justify-content: space-between; align-items: center; width: 100%;
-            padding: 0.625rem 0.75rem; background-color: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0.75rem;
-            color: #e5e1dc; transition: all 0.2s ease; cursor: pointer; text-align: left;
-        }
-        .custom-select-container.open .custom-select-trigger, .custom-select-trigger:hover {
-             border-color: #f59e0b;
-             box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
-        }
-        .custom-select-trigger .chevron { transition: transform 0.3s ease; }
-        .custom-select-container.open .custom-select-trigger .chevron { transform: rotate(180deg); }
+        /* Tab panels */
+        .tab-panel { flex: 1; overflow: hidden; display: none; flex-direction: column; }
+        .tab-panel.active { display: flex; }
 
-        .custom-select-options {
-            position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
-            background: rgba(30, 25, 22, 0.8); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
-            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 0.75rem;
-            z-index: 100; max-height: 200px; overflow-y: auto; padding: 0.5rem;
-            opacity: 0; transform: translateY(-10px) scale(0.98); visibility: hidden;
-            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0.2s;
-            transform-origin: top;
-        }
-        .custom-select-container.open .custom-select-options {
-            opacity: 1; transform: translateY(0) scale(1); visibility: visible;
-            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0s;
-        }
-        .custom-select-container.opens-up .custom-select-options {
-            top: auto;
-            bottom: calc(100% + 0.5rem);
-            transform: translateY(10px) scale(0.98);
-            transform-origin: bottom;
-        }
-        .custom-select-container.opens-up.open .custom-select-options {
-            transform: translateY(0) scale(1);
-        }
-        .custom-select-option {
-            padding: 0.6rem 0.8rem; cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease;
-            border-radius: 0.5rem; color: #d1d5db;
-        }
-        .custom-select-option:hover { background-color: rgba(245, 158, 11, 0.2); color: #f5f5f5; }
-        .custom-select-option.selected { background-color: rgba(245, 158, 11, 0.4); font-weight: 500; color: #fff; }
+        /* ── CHAT PANEL ── */
+        #chat-panel { position: relative; }
 
+        #chat-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 24px 24px;
+        }
 
-        /* Code Block */
-        .code-container { position: relative; margin: 1rem 0; background: #261e18; border: 1px solid rgba(255,255,255,0.1); border-radius: 0.75rem; }
-        pre { background-color: transparent !important; padding: 1rem !important; margin: 0; }
-        .code-container pre { scrollbar-width: none; -ms-overflow-style: none; }
-        .code-container pre::-webkit-scrollbar { display: none; }
-        .code-container .copy-button { position: absolute; top: 0.5rem; right: 0.5rem; background: rgba(0,0,0,0.3); color: white; padding: 0.2rem 0.7rem; border-radius: 0.4rem; font-size: 0.795rem; transition: background-color 0.2s ease; border: none; }
-        .code-container .copy-button:hover { background: #f59e0b; color: #1A1614; }
-
-        /* Typewriter Animation */
-        .gradient-text { background-image: linear-gradient(45deg, #fbbf24, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-        .typewriter-h1, .typewriter-p { border-right: 4px solid #f59e0b; }
+        /* Welcome screen — typewriter */
+        #chat-welcome {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            min-height: 100%;
+            padding: 40px 24px;
+            text-align: center;
+        }
+        .gradient-text {
+            background: linear-gradient(45deg, var(--amber-light), var(--pink));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        }
+        .typewriter-h1 {
+            font-size: 4.5rem; font-weight: 800; line-height: 1.1;
+            overflow: hidden; white-space: nowrap;
+            width: 13ch;
+            border-right: 4px solid var(--amber);
+            animation: typing 1.5s steps(13) forwards, blink 0.75s step-end forwards 1.8s;
+        }
+        .typewriter-p {
+            font-size: 1.4rem; color: var(--text-muted); margin-top: 12px;
+            overflow: hidden; white-space: nowrap; width: 0;
+            border-right: 4px solid var(--amber);
+            animation: typing 2.5s steps(31) 1.7s forwards, blink 0.75s step-end forwards 3.0s;
+        }
         @keyframes typing { from { width: 0; } to { width: 100%; } }
-        @keyframes blink { from, to { border-color: transparent; } 50% { border-color: #f59e0b; } }
-        .typewriter-h1 { width: 13ch; overflow: hidden; white-space: nowrap; animation: typing 1.5s steps(13) forwards, blink 0.75s step-end forwards 1.8s; }
-        .typewriter-p { width: 31ch; overflow: hidden; white-space: nowrap; animation: typing 2.5s steps(31) 1.7s forwards, blink 0.75s step-end forwards 3.0s; width: 0; }
+        @keyframes blink { from, to { border-color: transparent; } 50% { border-color: var(--amber); } }
+
+
+        /* Chat history */
+        #chat-history { display: flex; flex-direction: column; gap: 0; padding-top: 20px; }
+
+        .msg-row {
+            display: flex; gap: 16px; padding: 16px 0;
+            animation: msgIn 0.3s ease-out forwards;
+            opacity: 0;
+        }
+        @keyframes msgIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .msg-row.user { justify-content: flex-end; }
+
+        /* User bubble */
+        .user-bubble {
+            max-width: 72%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 24px 24px 6px 24px; /* softer pill shape */
+            padding: 14px 20px;
+            font-size: 0.95rem; color: var(--text); line-height: 1.6;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+
+        /* AI message */
+        .ai-avatar {
+            width: 36px; height: 36px; flex-shrink: 0;
+            background: linear-gradient(135deg, var(--amber), var(--pink));
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 15px; font-weight: 700; color: #fff;
+            position: relative; margin-top: 2px;
+        }
+        .ai-avatar.loading::after {
+            content: '';
+            position: absolute; inset: -3px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: var(--amber);
+            border-right-color: var(--pink);
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .ai-content { flex: 1; min-width: 0; }
+        .ai-name { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+
+        /* Prose rendering */
+        .prose { color: #d4d0cc; line-height: 1.78; font-size: 0.955rem; }
+        .prose h1, .prose h2, .prose h3, .prose h4 { color: #f0ede9; font-weight: 700; line-height: 1.3; margin: 1.3em 0 0.5em; }
+        .prose h1 { font-size: 1.55rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+        .prose h2 { font-size: 1.3rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.2em; }
+        .prose h3 { font-size: 1.1rem; color: var(--amber-light); }
+        .prose h4 { font-size: 0.97rem; color: #e0dcda; }
+        .prose p { margin: 0 0 0.8em; }
+        .prose p:last-child { margin-bottom: 0; }
+        .prose ul, .prose ol { padding-left: 1.5em; margin-bottom: 0.8em; }
+        .prose ul { list-style-type: disc; }
+        .prose ol { list-style-type: decimal; }
+        .prose li { margin-bottom: 0.3em; }
+        .prose ul ul, .prose ol ul { list-style-type: circle; margin-top: 0.25em; margin-bottom: 0.25em; }
+        .prose strong { color: #f0ede9; font-weight: 700; }
+        .prose em { font-style: italic; color: #c0bcb8; }
+        .prose :not(pre) > code {
+            background: rgba(245,158,11,0.13); color: var(--amber-light);
+            padding: 0.1em 0.4em; border-radius: 5px; font-size: 0.875em;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            border: 1px solid rgba(245,158,11,0.18);
+        }
+        .prose blockquote {
+            border-left: 3px solid var(--amber); margin: 0.8em 0;
+            padding: 0.5em 1em; background: rgba(245,158,11,0.06);
+            border-radius: 0 8px 8px 0; color: #b8b4b0; font-style: italic;
+        }
+        .prose hr { border: none; border-top: 1px solid var(--border); margin: 1.2em 0; }
+        .prose table { width: 100%; border-collapse: collapse; margin: 0.8em 0; font-size: 0.88rem; }
+        .prose th { background: rgba(245,158,11,0.18); color: #f0ede9; padding: 8px 12px; font-weight: 600; border: 1px solid var(--border); text-align: left; }
+        .prose td { padding: 7px 12px; border: 1px solid rgba(255,255,255,0.06); color: var(--text-dim); }
+        .prose tr:nth-child(even) td { background: rgba(255,255,255,0.025); }
+        .prose tr:hover td { background: rgba(245,158,11,0.04); }
+        .prose a { color: var(--amber-light); text-decoration: underline; text-underline-offset: 3px; }
+        .prose a:hover { color: var(--amber); }
+        .prose .katex-display { overflow-x: auto; padding: 0.5em 0; }
+        .prose .katex { font-size: 1.04em; }
+
+        /* Code blocks */
+        .code-container { position: relative; margin: 0.8em 0; background: #1e1610; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; overflow: hidden; }
+        .code-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: rgba(0,0,0,0.2); border-bottom: 1px solid rgba(255,255,255,0.06); }
+        .code-lang { font-size: 0.72rem; color: var(--text-muted); font-family: monospace; text-transform: uppercase; letter-spacing: 0.05em; }
+        .copy-button { background: rgba(255,255,255,0.08); color: var(--text-muted); padding: 3px 10px; border-radius: 6px; font-size: 0.75rem; border: none; cursor: pointer; transition: background 0.2s, color 0.2s; }
+        .copy-button:hover { background: var(--amber-dim); color: var(--amber); }
+        pre { background-color: transparent !important; padding: 1rem !important; margin: 0; overflow-x: auto; }
+        .code-container pre { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+
+        /* Action bar below AI messages */
+        .msg-actions { display: flex; gap: 6px; margin-top: 10px; }
+        .msg-action-btn {
+            display: flex; align-items: center; gap: 5px;
+            background: transparent; border: 1px solid var(--border);
+            color: var(--text-muted); padding: 4px 10px; border-radius: 999px;
+            font-size: 0.75rem; cursor: pointer; transition: all 0.18s;
+        }
+        .msg-action-btn:hover { background: rgba(255,255,255,0.07); color: var(--text); border-color: rgba(255,255,255,0.15); }
+
+        /* ── Input area ── */
+        #input-area {
+            padding: 16px 24px 24px;
+            flex-shrink: 0;
+        }
+        .input-box {
+            max-width: 768px; margin: 0 auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 6px 8px 8px 20px;
+            display: flex; flex-direction: column;
+            gap: 8px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .input-box:focus-within {
+            border-color: rgba(245,158,11,0.5);
+            box-shadow: 0 0 0 3px rgba(245,158,11,0.08);
+        }
+        #chat-input {
+            background: transparent; border: none; outline: none;
+            color: var(--text); font-size: 0.97rem; line-height: 1.55;
+            resize: none; width: 100%; padding-top: 8px;
+            font-family: 'Google Sans', 'Inter', sans-serif;
+            min-height: 24px; max-height: 160px; overflow-y: auto;
+        }
+        #chat-input::placeholder { color: var(--text-muted); }
+        .input-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+        .input-hint { font-size: 0.73rem; color: var(--text-muted); flex: 1; }
+        #send-btn {
+            width: 40px; height: 40px; border-radius: 50%;
+            background: var(--amber); border: none; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s, transform 0.15s, opacity 0.2s;
+            flex-shrink: 0;
+        }
+        #send-btn:hover { background: var(--amber-light); transform: scale(1.07); }
+        #send-btn:disabled { background: rgba(255,255,255,0.12); opacity: 0.5; cursor: not-allowed; transform: none; }
+        #send-btn svg { color: #1A1614; }
+        .input-disclaimer { text-align: center; font-size: 0.7rem; color: var(--text-muted); margin-top: 8px; max-width: 768px; margin-left: auto; margin-right: auto; }
+
+        /* ── Quiz & Essay panels ── */
+        .panel-scroll { flex: 1; overflow-y: auto; padding: 32px 24px; }
+        .panel-center { max-width: 700px; margin: 0 auto; }
+
+        .glass-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 32px;
+        }
+        .panel-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 8px; }
+        .panel-sub { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 28px; }
+        .range-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.88rem; color: var(--text-dim); }
+        .range-val { font-weight: 700; color: var(--amber); font-size: 1rem; }
+
+        input[type="range"].custom-range {
+            width: 100%; height: 4px; border-radius: 2px;
+            -webkit-appearance: none; appearance: none;
+            background: rgba(255,255,255,0.1); outline: none; cursor: pointer;
+            margin-bottom: 28px;
+        }
+        input[type="range"].custom-range::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 18px; height: 18px;
+            background: var(--amber); border-radius: 50%; cursor: pointer;
+            box-shadow: 0 0 0 3px rgba(245,158,11,0.2);
+        }
+
+        .primary-btn {
+            background: var(--amber); color: #1A1614;
+            padding: 12px 28px; border-radius: 12px; border: none;
+            font-weight: 700; font-size: 0.97rem; cursor: pointer;
+            transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
+        }
+        .primary-btn:hover { background: var(--amber-light); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(245,158,11,0.25); }
+
+        .secondary-btn {
+            background: rgba(255,255,255,0.08); color: var(--text);
+            padding: 10px 20px; border-radius: 10px;
+            border: 1px solid var(--border);
+            font-weight: 500; font-size: 0.9rem; cursor: pointer;
+            transition: background 0.2s;
+        }
+        .secondary-btn:hover { background: rgba(255,255,255,0.13); }
+
+        /* Loader */
+        .gem-loader {
+            width: 56px; height: 56px;
+            background: linear-gradient(135deg, var(--amber), var(--pink));
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; font-weight: 700;
+            position: relative;
+            animation: gemPulse 1.4s ease-in-out infinite;
+        }
+        .gem-loader::after {
+            content: '';
+            position: absolute; inset: -4px; border-radius: 50%;
+            border: 3px solid transparent;
+            border-top-color: var(--amber); border-right-color: var(--pink);
+            animation: spin 0.9s linear infinite;
+        }
+
+        /* Quiz */
+        .quiz-option-label {
+            display: block; width: 100%; text-align: left;
+            padding: 14px 18px;
+            background: rgba(255,255,255,0.04); border: 2px solid var(--border);
+            border-radius: 12px; cursor: pointer;
+            transition: all 0.18s; color: var(--text-dim); font-size: 0.93rem;
+        }
+        .radio-button:checked + .quiz-option-label {
+            background: var(--amber-dim); color: var(--text);
+            border-color: var(--amber); box-shadow: 0 0 0 3px rgba(245,158,11,0.1);
+        }
+        .quiz-option-label:hover { border-color: var(--amber); color: var(--text); }
+        .quiz-progress-bar-inner { background: var(--amber); height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+        .progress-circle-fg { stroke: var(--amber); }
+
+        /* Typing cursor */
+        .typing-cursor {
+            display: inline-block;
+            width: 2px; height: 1.1em;
+            background: var(--amber);
+            margin-left: 2px;
+            vertical-align: text-bottom;
+            border-radius: 1px;
+            animation: cursorBlink 0.9s step-end infinite;
+        }
+        @keyframes cursorBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* Notification */
+        #notification {
+            position: fixed; bottom: 24px; right: 24px;
+            padding: 14px 20px; border-radius: 14px;
+            font-size: 0.88rem; font-weight: 500;
+            transform: translateY(80px); opacity: 0;
+            transition: transform 0.3s cubic-bezier(.4,0,.2,1), opacity 0.3s;
+            z-index: 1000; max-width: 320px;
+        }
+        #notification.show { transform: translateY(0); opacity: 1; }
+        #notification.error { background: rgba(239,68,68,0.9); color: #fff; }
+        #notification.success { background: rgba(34,197,94,0.9); color: #fff; }
+
+        /* Gradient text utility */
+        .gradient-text {
+            background: linear-gradient(90deg, var(--amber-light), var(--pink));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        }
+
+        /* Responsive: collapse sidebar on narrow */
+        @media (max-width: 640px) {
+            #sidebar { width: var(--sidebar-collapsed); }
+            #sidebar .nav-label, #sidebar .sidebar-logo, #sidebar .filter-section { opacity: 0; pointer-events: none; }
+        }
+
+        /* ── PDF Split Panel ── */
+        #pdf-panel {
+            width: 0; flex-shrink: 0; display: flex; flex-direction: column;
+            background: var(--surface); border-left: 1px solid var(--border);
+            transition: width 0.3s cubic-bezier(.4,0,.2,1); overflow: hidden;
+            z-index: 30;
+        }
+        #pdf-panel.open { width: 45%; }
+        .pdf-header {
+            height: 64px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+            background: rgba(26, 22, 20, 0.7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+        }
+        #pdf-title { font-weight: 600; font-size: 0.9rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pdf-close-btn {
+            background: rgba(255,255,255,0.1); border: none; color: var(--text);
+            padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 0.8rem; transition: background 0.2s;
+        }
+        .pdf-close-btn:hover { background: rgba(239,68,68,0.2); color: #f87171; }
+        #pdf-iframe { flex: 1; border: none; width: 100%; height: 100%; background: #fff; }
+
+        .source-pill {
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+            color: var(--text-dim); padding: 4px 10px; border-radius: 999px; font-size: 0.75rem;
+            cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 4px;
+        }
+        .source-pill:hover { background: var(--amber-dim); color: var(--amber-light); border-color: rgba(245,158,11,0.3); }
     </style>
 </head>
-<body class="body-bg">
-<div class="h-screen w-screen flex text-neutral-300">
-    <aside id="sidebar" class="flex flex-col p-4 glass-panel flex-shrink-0">
-        <div class="logo-container flex items-center gap-3 h-16 px-2">
-            <h1 class="text-2xl font-bold text-neutral-100 flex items-center gap-0">
-                <span class="text-3xl">🎓</span>
-                <span class="sidebar-text">University AI</span>
-            </h1>
+<body>
+
+<!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
+<aside id="sidebar">
+    <div class="sidebar-top">
+        <button id="menu-btn" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+        </button>
+        <div class="sidebar-logo">
+            <div class="sidebar-logo-icon">🎓</div>
+            <span class="sidebar-logo-text">University AI</span>
         </div>
-        <nav class="flex flex-col mt-4 space-y-2">
-            <button onclick="openTab('chat')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-                <span class="sidebar-text">Chat</span>
-            </button>
-            <button onclick="openTab('quiz')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span class="sidebar-text">Quiz Generator</span>
-            </button>
-            <button onclick="openTab('essay')" class="nav-item flex items-center gap-0 px-3 py-3 text-lg font-medium transition-colors">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-12 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                <span class="sidebar-text">Essay Practice</span>
-            </button>
-        </nav>
-        <div class="mt-auto flex flex-col space-y-4">
-            <div class="sidebar-content border-t border-white/10 pt-4">
-                <h2 class="text-lg font-semibold text-neutral-200 mb-4 px-2">Study Filters</h2>
-                <div class="space-y-4">
-                    <div>
-                        <label for="degree" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Degree Program</label>
-                        <select id="degree" class="w-full"></select>
-                    </div>
-                    <div>
-                        <label for="year" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Academic Year</label>
-                        <select id="year" class="w-full">
-                            <option value="">Select Year</option>
-                            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="subject" class="block text-sm font-medium text-neutral-400 mb-1 px-2">Subject</label>
-                        <select id="subject" class="w-full"></select>
-                    </div>
+    </div>
+
+    <nav class="sidebar-nav">
+        <div class="nav-section-label">Study Tools</div>
+        <button class="nav-item active" id="nav-chat" onclick="openTab('chat')" aria-label="Chat">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+            </svg>
+            <span class="nav-label">Chat</span>
+        </button>
+        <button class="nav-item" id="nav-quiz" onclick="openTab('quiz')" aria-label="Quiz Generator">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span class="nav-label">Quiz Generator</span>
+        </button>
+        <button class="nav-item" id="nav-essay" onclick="openTab('essay')" aria-label="Essay Practice">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+            </svg>
+            <span class="nav-label">Essay Practice</span>
+        </button>
+    </nav>
+
+    <div class="sidebar-bottom">
+        <div class="filter-section">
+            <div class="filter-label">Study Context</div>
+            <div class="filter-group" id="filter-group">
+                <div class="select-wrap">
+                    <select id="degree" class="styled-select">
+                        <option value="" disabled selected>Degree Program</option>
+                    </select>
+                </div>
+                <div class="select-wrap">
+                    <select id="year" class="styled-select">
+                        <option value="" disabled selected>Academic Year</option>
+                        <option value="1">Year 1</option>
+                        <option value="2">Year 2</option>
+                        <option value="3">Year 3</option>
+                        <option value="4">Year 4</option>
+                    </select>
+                </div>
+                <div class="select-wrap">
+                    <select id="subject" class="styled-select">
+                        <option value="" disabled selected>Subject</option>
+                    </select>
                 </div>
             </div>
         </div>
-    </aside>
+    </div>
 
-    <main class="w-full flex-1 flex flex-col p-6 min-h-0 relative">
-        <a href="https://lexora1.com" target="_blank" class="lexora-button">LEXORA</a>
-        
-        <div id="chat" class="tab flex-1 flex flex-col items-center min-h-0">
-            <div id="chat-welcome" class="flex-1 flex flex-col justify-center items-center text-center">
-                <h1 class="text-7xl font-bold text-neutral-100 gradient-text typewriter-h1 pb-2">University AI</h1>
-                <p class="text-2xl text-neutral-400 mt-2 typewriter-p">Your AI-powered study partner.</p>
+</aside>
+
+<!-- ═══════════════════════ MAIN ═══════════════════════ -->
+<div id="main">
+    <!-- Top bar -->
+    <header id="topbar">
+        <div class="topbar-title">
+            <span id="topbar-label">Chat</span>
+        </div>
+        <a href="https://lexora1.com" target="_blank" class="lexora-link">LEXORA ↗</a>
+    </header>
+
+    <!-- Rate limit banner -->
+    <div id="rate-limit-banner" role="alert">
+        <span class="rate-limit-icon">⚡</span>
+        <span class="rate-limit-text"><strong id="rate-limit-model-name">Groq</strong> rate limit reached.<br>Switch to another model to continue.</span>
+        <button class="rate-switch-btn" id="rate-switch-btn" onclick="onRateLimitSwitch()">Switch Now</button>
+        <button class="rate-dismiss-btn" onclick="dismissRateBanner()" title="Dismiss">✕</button>
+    </div>
+
+
+    <!-- ─── CHAT PANEL ─── -->
+    <div class="tab-panel active" id="chat-panel">
+        <div id="chat-scroll" class="custom-scrollbar">
+            <!-- Welcome: typewriter animation -->
+            <div id="chat-welcome">
+                <h1 class="typewriter-h1 gradient-text">University AI</h1>
+                <p class="typewriter-p">Your AI-powered study partner.</p>
             </div>
-            <div id="chat-history-container" class="w-full max-w-4xl mx-auto flex-1 overflow-y-auto custom-scrollbar hidden">
-                <div id="chat-history" class="space-y-6 p-4"></div>
-            </div>
-            <div class="w-full max-w-3xl mx-auto pt-4 relative">
-                <div class="flex items-end gap-3 p-2 bg-black/30 border border-white/10 rounded-full shadow-lg focus-within:ring-2 focus-within:ring-amber-500 transition-all">
-                    <textarea id="chat-input" placeholder="Ask a question about your course materials..." class="flex-1 py-3 px-3 bg-transparent text-neutral-200 placeholder-neutral-500 focus:outline-none text-base resize-none overflow-y-auto custom-scrollbar" rows="1"></textarea>
-                    <button onclick="sendQuery()" class="bg-amber-500 text-black p-3 rounded-full hover:bg-amber-400 transition-colors flex-shrink-0 self-end ">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 transform -rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+
+            <!-- Chat history -->
+            <div id="chat-history" style="max-width:768px;margin:0 auto;display:none;"></div>
+        </div>
+
+        <!-- Input -->
+        <div id="input-area">
+            <div class="input-box">
+                <textarea id="chat-input" rows="1" placeholder="Ask anything about your course…" aria-label="Chat input"></textarea>
+                <div class="input-footer">
+                    <!-- Model Switcher -->
+                    <div class="model-switcher" id="model-switcher" style="background:transparent; border:none; padding:0;">
+                        <button class="model-pill active" id="pill-groq" onclick="switchModel('groq')">
+                            <span class="dot"></span> ⚡ Groq
+                        </button>
+                        <div class="gemini-model-wrap">
+                            <button class="model-pill" id="pill-gemini" onclick="toggleGeminiMenu()">
+                                <span class="dot"></span> ✦ Gemini ▾
+                            </button>
+                            <!-- Gemini sub-menu -->
+                            <div id="gemini-sub-select">
+                                <div class="gemini-sub-opt active" data-model="gemini-2.0-flash" onclick="switchToGeminiModel('gemini-2.0-flash', this)">
+                                    gemini-2.0-flash <span class="badge">Fastest</span>
+                                </div>
+                                <div class="gemini-sub-opt" data-model="gemini-1.5-flash" onclick="switchToGeminiModel('gemini-1.5-flash', this)">
+                                    gemini-1.5-flash <span class="badge">Fast</span>
+                                </div>
+                                <div class="gemini-sub-opt" data-model="gemini-1.5-pro" onclick="switchToGeminiModel('gemini-1.5-pro', this)">
+                                    gemini-1.5-pro <span class="badge">Smart</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <span class="input-hint" style="text-align: right;">Select a subject from the sidebar first</span>
+                    <button id="send-btn" onclick="sendQuery()" aria-label="Send">
+                        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                        </svg>
                     </button>
                 </div>
             </div>
+            <p class="input-disclaimer">University AI may make mistakes. Always verify important information.</p>
         </div>
+    </div>
 
-        <div id="quiz" class="tab hidden flex-1 flex flex-col justify-center items-center">
-            <div class="w-full max-w-3xl mx-auto">
-                <div id="quiz-setup" class="glass-panel text-center p-8">
-                    <h2 class="text-4xl font-extrabold text-white mb-6">Create a Quiz</h2>
-                    <div class="w-full max-w-xs mx-auto mb-8">
-                        <label for="num-questions-quiz" class="text-md font-medium text-neutral-300">Number of Questions: <span id="quiz-question-count" class="font-bold text-white">5</span></label>
-                        <input type="range" id="num-questions-quiz" min="1" max="60" value="5" class="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer custom-range" oninput="getEl('quiz-question-count').textContent = this.value">
+    <!-- ─── QUIZ PANEL ─── -->
+    <div class="tab-panel" id="quiz-panel">
+        <div class="panel-scroll custom-scrollbar">
+            <div class="panel-center">
+
+                <div id="quiz-setup" class="glass-card">
+                    <p class="panel-title gradient-text">Quiz Generator</p>
+                    <p class="panel-sub">Test your knowledge with AI-generated multiple choice questions from your study materials.</p>
+                    <div class="range-label">
+                        <span>Number of Questions</span>
+                        <span class="range-val" id="quiz-question-count">5</span>
                     </div>
-                    <button onclick="startQuiz()" class="primary-btn">Start Quiz</button>
+                    <input type="range" class="custom-range" id="num-questions-quiz" min="1" max="60" value="5"
+                        oninput="document.getElementById('quiz-question-count').textContent = this.value">
+                    <button onclick="startQuiz()" class="primary-btn">Generate Quiz →</button>
                 </div>
-                <div id="quiz-loader" class="w-full flex items-center justify-center py-10 hidden">
-                    <div class="bg-black/30 w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold relative assistant-loader">
-                        <span class="gradient-text">L</span>
-                    </div>
+
+                <div id="quiz-loader" class="hidden" style="display:none;padding:60px 0;text-align:center;">
+                    <div class="gem-loader" style="margin:0 auto;">🎓</div>
+                    <p style="color:var(--text-muted);margin-top:16px;font-size:0.9rem;">Generating questions…</p>
                 </div>
-                <div id="quiz-container" class="w-full hidden"></div>
-                <div id="quiz-result" class="mt-4 prose prose-invert max-w-none hidden"></div>
+
+                <div id="quiz-container" class="hidden" style="display:none;"></div>
+                <div id="quiz-result" class="hidden" style="display:none;"></div>
             </div>
         </div>
+    </div>
 
-        <div id="essay" class="tab hidden flex-1 flex flex-col justify-center items-center">
-            <div class="w-full max-w-3xl mx-auto">
-                <div id="essay-setup" class="glass-panel text-center p-8">
-                    <h2 class="text-4xl font-extrabold text-white mb-6">Practice Essay Questions</h2>
-                    <div class="w-full max-w-xs mx-auto mb-8">
-                        <label for="num-questions-essay" class="text-md font-medium text-neutral-300">Number of Questions: <span id="essay-question-count" class="font-bold text-white">2</span></label>
-                        <input type="range" id="num-questions-essay" min="1" max="10" value="2" class="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer custom-range" oninput="getEl('essay-question-count').textContent = this.value">
+    <!-- ─── ESSAY PANEL ─── -->
+    <div class="tab-panel" id="essay-panel">
+        <div class="panel-scroll custom-scrollbar">
+            <div class="panel-center">
+
+                <div id="essay-setup" class="glass-card">
+                    <p class="panel-title gradient-text">Essay Practice</p>
+                    <p class="panel-sub">Practice with university-level open-ended questions and model answers from your course.</p>
+                    <div class="range-label">
+                        <span>Number of Questions</span>
+                        <span class="range-val" id="essay-question-count">2</span>
                     </div>
-                    <button onclick="generateEssay()" class="primary-btn">📝 Generate Questions</button>
+                    <input type="range" class="custom-range" id="num-questions-essay" min="1" max="10" value="2"
+                        oninput="document.getElementById('essay-question-count').textContent = this.value">
+                    <button onclick="generateEssay()" class="primary-btn">📝 Generate Questions →</button>
                 </div>
-                <div id="essay-loader" class="w-full flex items-center justify-center py-10 hidden">
-                    <div class="bg-black/30 w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold relative assistant-loader">
-                        <span class="gradient-text">L</span>
-                    </div>
+
+                <div id="essay-loader" class="hidden" style="display:none;padding:60px 0;text-align:center;">
+                    <div class="gem-loader" style="margin:0 auto;">🎓</div>
+                    <p style="color:var(--text-muted);margin-top:16px;font-size:0.9rem;">Generating essay questions…</p>
                 </div>
-                <div id="essay-output" class="mt-6 prose prose-invert max-w-none custom-scrollbar overflow-y-auto" style="max-height: 70vh;"></div>
+
+                <div id="essay-output" class="custom-scrollbar" style="margin-top:20px;"></div>
             </div>
         </div>
-    </main>
-
-    <div id="notification" class="fixed bottom-5 right-5 w-80 p-4 rounded-xl shadow-2xl transition-transform translate-x-[200%] z-50">
-        <p id="notification-message"></p>
+    </div>
     </div>
 </div>
+
+<!-- ── PDF Viewer Panel ── -->
+<div id="pdf-panel">
+    <div class="pdf-header">
+        <span id="pdf-title">Document</span>
+        <button class="pdf-close-btn" onclick="closePdfViewer()">✕ Close</button>
+    </div>
+    <iframe id="pdf-iframe" src=""></iframe>
+</div>
+
+<!-- Notification toast -->
+<div id="notification" role="alert" aria-live="polite">
+    <span id="notification-message"></span>
+</div>
+
 <script>
+    // ── Init marked ──
+    if (typeof markedKatex !== 'undefined') {
+        marked.use(markedKatex({ throwOnError: false, output: 'html' }));
+    }
+    marked.use({ breaks: true, gfm: true });
+
     const API_BASE = 'http://localhost:8000';
-    let quizData = [];
-    let currentQuestionIndex = 0;
-    let userAnswers = [];
-    let chatHistory = [];
+    let quizData = [], currentQuestionIndex = 0, userAnswers = [], chatHistory = [];
+    let activeModel   = 'groq';              // current model key
+    let activeGemini  = 'gemini-2.0-flash'; // selected Gemini sub-model
+    let lastQuery     = null;               // store last query for rate-limit retry
 
-    const getEl = (id) => document.getElementById(id);
 
-    function showNotification(message, type = 'error') {
-        const notification = getEl('notification');
-        const notificationMessage = getEl('notification-message');
-        notificationMessage.textContent = message;
-        notification.className = 'fixed bottom-5 right-5 w-80 p-4 rounded-xl shadow-2xl transition-transform z-50';
-        notification.classList.add(type === 'error' ? 'bg-red-500' : 'bg-green-500', 'text-white');
-        notification.classList.remove('translate-x-[200%]');
-        notification.classList.add('translate-x-0');
-        setTimeout(() => {
-            notification.classList.remove('translate-x-0');
-            notification.classList.add('translate-x-[200%]');
-        }, 3000);
-    }
+    const getEl = id => document.getElementById(id);
 
-    // NEW: Close dropdowns when clicking outside
-    document.addEventListener('click', () => {
-        document.querySelectorAll('.custom-select-container.open').forEach(container => {
-            container.classList.remove('open');
-            container.querySelector('[aria-expanded]').setAttribute('aria-expanded', 'false');
-        });
+    // ── Sidebar toggle ──
+    const sidebar = getEl('sidebar');
+    getEl('menu-btn').addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
     });
-    
-    // NEW: Function to create a custom select dropdown
-    function createCustomSelect(selectElement) {
-        selectElement.style.display = 'none';
-
-        const container = document.createElement('div');
-        container.className = 'custom-select-container';
-        if (selectElement.id === 'year' || selectElement.id === 'subject') {
-            container.classList.add('opens-up');
+    // Close dropdowns / gemini menu when clicking outside
+    document.addEventListener('click', e => {
+        if (!e.target.closest('#gemini-sub-select') && !e.target.closest('#pill-gemini')) {
+            getEl('gemini-sub-select')?.classList.remove('open');
         }
-        selectElement.parentNode.insertBefore(container, selectElement);
+    });
 
-        const trigger = document.createElement('button');
-        trigger.className = 'custom-select-trigger';
-        trigger.setAttribute('type', 'button');
-        trigger.setAttribute('aria-haspopup', 'listbox');
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.innerHTML = `
-            <span class="selected-value truncate"></span>
-            <svg class="chevron h-5 w-5 text-neutral-400 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-            </svg>
-        `;
-        container.appendChild(trigger);
-        
-        const selectedValueEl = trigger.querySelector('.selected-value');
-
-        const optionsPanel = document.createElement('div');
-        optionsPanel.className = 'custom-select-options';
-        optionsPanel.setAttribute('role', 'listbox');
-        container.appendChild(optionsPanel);
-        
-        const populateOptions = () => {
-            optionsPanel.innerHTML = '';
-            let hasSelection = false;
-
-            Array.from(selectElement.options).forEach(option => {
-                const optionDiv = document.createElement('div');
-                optionDiv.className = 'custom-select-option';
-                optionDiv.textContent = option.textContent;
-                optionDiv.dataset.value = option.value;
-                optionDiv.setAttribute('role', 'option');
-
-                if (option.selected && option.value) {
-                    selectedValueEl.textContent = option.textContent;
-                    optionDiv.classList.add('selected');
-                    hasSelection = true;
-                }
-
-                optionDiv.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    selectElement.value = option.value;
-                    selectedValueEl.textContent = option.textContent;
-                    container.classList.remove('open');
-                    trigger.setAttribute('aria-expanded', 'false');
-
-                    optionsPanel.querySelectorAll('.custom-select-option').forEach(opt => opt.classList.remove('selected'));
-                    optionDiv.classList.add('selected');
-
-                    selectElement.dispatchEvent(new Event('change'));
-                });
-                optionsPanel.appendChild(optionDiv);
-            });
-
-            if (!hasSelection) {
-                selectedValueEl.textContent = selectElement.options[0] ? selectElement.options[0].textContent : '...';
-            }
-        };
-
-        trigger.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isOpen = container.classList.toggle('open');
-            trigger.setAttribute('aria-expanded', isOpen);
-        });
-        
-        const observer = new MutationObserver(populateOptions);
-        observer.observe(selectElement, { childList: true });
-        populateOptions();
+    // ── Model switcher ──
+    function switchModel(model) {
+        if (model === 'gemini') {
+            toggleGeminiMenu(); return;
+        }
+        activeModel = model;
+        getEl('pill-groq').classList.toggle('active', model === 'groq');
+        const geminiPill = getEl('pill-gemini');
+        geminiPill.classList.toggle('active', false);
+        geminiPill.classList.remove('gemini');
+        getEl('gemini-sub-select').classList.remove('open');
+        showNotification('Switched to ⚡ Groq · Llama 3.1', 'success');
     }
 
+    function toggleGeminiMenu() {
+        const menu = getEl('gemini-sub-select');
+        menu.classList.toggle('open');
+    }
 
+    function switchToGeminiModel(model, el) {
+        activeModel  = model;
+        activeGemini = model;
+        // Update pill states
+        getEl('pill-groq').classList.remove('active');
+        const geminiPill = getEl('pill-gemini');
+        geminiPill.classList.add('active', 'gemini');
+        // Update sub-option highlights
+        document.querySelectorAll('.gemini-sub-opt').forEach(o => o.classList.remove('active'));
+        el.classList.add('active');
+        getEl('gemini-sub-select').classList.remove('open');
+        const label = model === 'gemini-2.0-flash' ? '2.0 Flash' : model === 'gemini-1.5-flash' ? '1.5 Flash' : '1.5 Pro';
+        showNotification(`Switched to ✦ Gemini ${label}`, 'success');
+    }
+
+    // ── Rate limit handling ──
+    function showRateLimitBanner() {
+        const modelLabel = activeModel === 'groq' ? '⚡ Groq' : `✦ Gemini (${activeModel})`;
+        getEl('rate-limit-model-name').textContent = modelLabel;
+        const switchTarget = activeModel === 'groq' ? 'Gemini' : 'Groq';
+        getEl('rate-switch-btn').textContent = `Switch to ${switchTarget}`;
+        getEl('rate-limit-banner').classList.add('show');
+    }
+    function dismissRateBanner() {
+        getEl('rate-limit-banner').classList.remove('show');
+    }
+    function onRateLimitSwitch() {
+        dismissRateBanner();
+        if (activeModel === 'groq') {
+            // Switch to Gemini
+            switchToGeminiModel(activeGemini, document.querySelector(`.gemini-sub-opt[data-model="${activeGemini}"]`));
+        } else {
+            // Switch back to Groq
+            switchModel('groq');
+        }
+        // Retry the last query automatically
+        if (lastQuery) {
+            chatInput.value = lastQuery;
+            sendQuery();
+        }
+    }
+
+    // ── Custom selects ──
+    // (custom select removed — using native styled selects)
+
+
+
+    // ── Notification ──
+    function showNotification(msg, type = 'error') {
+        const n = getEl('notification');
+        getEl('notification-message').textContent = msg;
+        n.className = `${type} show`;
+        setTimeout(() => n.classList.remove('show'), 3500);
+    }
+
+    // ── Tab switching ──
+    const TABS = {
+        chat:  { panel: 'chat-panel',  nav: 'nav-chat',  label: 'Chat' },
+        quiz:  { panel: 'quiz-panel',  nav: 'nav-quiz',  label: 'Quiz Generator' },
+        essay: { panel: 'essay-panel', nav: 'nav-essay', label: 'Essay Practice' },
+    };
+    function openTab(name) {
+        Object.entries(TABS).forEach(([k, v]) => {
+            getEl(v.panel).classList.toggle('active', k === name);
+            getEl(v.nav).classList.toggle('active', k === name);
+        });
+        getEl('topbar-label').textContent = TABS[name].label;
+    }
+
+    // ── Load degrees on init ──
     window.onload = async () => {
-        // NEW: Initialize all custom selects
-        document.querySelectorAll('.sidebar-content select').forEach(createCustomSelect);
-
         try {
+
             const res = await fetch(`${API_BASE}/degrees`);
             if (!res.ok) throw new Error('Failed to load degrees.');
             const data = await res.json();
-            const degreeSelect = getEl('degree');
-            degreeSelect.innerHTML = '<option value="">Select Degree</option>';
-            data.degrees.forEach(deg => {
-                degreeSelect.innerHTML += `<option value="${deg}">${deg}</option>`;
-            });
-        } catch (error) {
-            showNotification(error.message);
-        }
-        openTab('chat');
-        handleSidebar();
+            const deg = getEl('degree');
+            deg.innerHTML = '<option value="">Degree Program</option>';
+            data.degrees.forEach(d => deg.innerHTML += `<option value="${d}">${d}</option>`);
+        } catch(e) { showNotification(e.message); }
     };
-    
-    function handleSidebar() {
-        const sidebar = getEl('sidebar');
-        if (sidebar.classList.contains('collapsed')) {
-             document.body.classList.remove('sidebar-expanded');
-        } else {
-             document.body.classList.add('sidebar-expanded');
-        }
-    }
+
+    getEl('degree').addEventListener('change', updateSubjects);
+    getEl('year').addEventListener('change', updateSubjects);
 
     async function updateSubjects() {
-        const degree = getEl('degree').value;
-        const year = getEl('year').value;
-        const subjectSelect = getEl('subject');
-        
-        // The MutationObserver will handle the UI update automatically when innerHTML changes
-        subjectSelect.innerHTML = '<option value="">Select Subject</option>';
-
+        const degree = getEl('degree').value, year = getEl('year').value;
+        const sub = getEl('subject');
+        sub.innerHTML = '<option value="">Subject</option>';
         if (!degree || !year) return;
         try {
             const res = await fetch(`${API_BASE}/subjects?degree=${degree}&year=${year}`);
-            if (!res.ok) throw new Error('Failed to load subjects.');
             const data = await res.json();
-            
-            data.subjects.forEach(sub => {
-                subjectSelect.innerHTML += `<option value="${sub}">${sub}</option>`;
-            });
-        } catch (error) {
-            showNotification(error.message);
-        }
+            data.subjects.forEach(s => sub.innerHTML += `<option value="${s}">${s}</option>`);
+        } catch(e) { showNotification('Failed to load subjects.'); }
     }
-    
-    getEl('degree').addEventListener('change', updateSubjects);
-    getEl('year').addEventListener('change', updateSubjects);
-    
-    const chatInput = getEl('chat-input');
-    chatInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            sendQuery();
-        }
-    });
 
+    // ── Chat input auto-resize ──
+    const chatInput = getEl('chat-input');
+    chatInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); }
+    });
     chatInput.addEventListener('input', () => {
         chatInput.style.height = 'auto';
-        const computedStyle = window.getComputedStyle(chatInput);
-        const lineHeight = parseFloat(computedStyle.lineHeight);
-        const maxHeight = (lineHeight * 5) + parseFloat(computedStyle.paddingTop) + parseFloat(computedStyle.paddingBottom);
-        chatInput.style.height = `${Math.min(chatInput.scrollHeight, maxHeight)}px`;
+        chatInput.style.height = Math.min(chatInput.scrollHeight, 160) + 'px';
     });
 
-    const sidebar = getEl('sidebar');
-    sidebar.addEventListener('mouseenter', () => {
-        sidebar.classList.remove('collapsed');
-        handleSidebar();
-    });
-    sidebar.addEventListener('mouseleave', () => {
-        sidebar.classList.add('collapsed');
-        handleSidebar();
-    });
-   // Initialize sidebar state on page load
-    sidebar.classList.add('collapsed');
-
-
-    function openTab(tabName) {
-        document.querySelectorAll('.tab').forEach(tab => tab.classList.add('hidden'));
-        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
-        getEl(tabName).classList.remove('hidden');
-        document.querySelector(`button[onclick="openTab('${tabName}')"]`).classList.add('active');
+    // ── Suggestion chips ──
+    function useChip(btn) {
+        const text = btn.querySelector('.chip-text').textContent;
+        chatInput.value = text;
+        chatInput.focus();
     }
 
+    // ── Common request data ──
     function getCommonRequestData() {
-        const degree = getEl('degree').value;
-        const year = getEl('year').value;
-        const subject = getEl('subject').value;
-        const selectedPdfs = ['All'];
-        if (!degree || !year || !subject) {
-            showNotification('Please select degree, year, and subject first.');
-            return null;
-        }
-        return { degree, year, subject, selected_pdfs: selectedPdfs };
+        const degree = getEl('degree').value, year = getEl('year').value, subject = getEl('subject').value;
+        if (!degree || !year || !subject) { showNotification('Please select degree, year, and subject first.'); return null; }
+        return { degree, year, subject, selected_pdfs: ['All'] };
     }
 
-    async function sendQuery() {
-    const queryText = chatInput.value.trim();
-    if (!queryText) {
-        showNotification('Please enter a question.');
-        return;
-    }
-    const requestData = getCommonRequestData();
-    if (!requestData) return;
-
-    // Display user message
-    getEl('chat-welcome').classList.add('hidden');
-    getEl('chat-history-container').classList.remove('hidden');
-    const history = getEl('chat-history');
-    history.innerHTML += `<div class="message flex justify-end group fade-in"><div class="bg-amber-400/60 text-white p-2.5 rounded-2xl rounded-br-lg max-w-[70%]">${queryText}</div></div>`;
-    chatInput.value = '';
-    chatInput.style.height = 'auto';
-    history.parentElement.scrollTop = history.parentElement.scrollHeight;
-
-    chatHistory.push({ role: 'user', content: queryText });
-
-    // Create a placeholder for the assistant's streaming response
-    const assistantMessageId = `assistant-msg-${Date.now()}`;
-    const assistantIconId = `assistant-icon-${Date.now()}`;
-    history.innerHTML += `
-        <div class="message flex items-start gap-3 fade-in">
-            <div id="${assistantIconId}" class="bg-black/30 w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center text-lg font-bold relative">
-                 <span class="gradient-text">L</span>
-            </div>
-            <div id="${assistantMessageId}" class="p-4 rounded-2xl rounded-bl-lg max-w-[90%] prose prose-invert bg-transperant"></div>
-        </div>`;
-    history.parentElement.scrollTop = history.parentElement.scrollHeight;
-    
-    const assistantIcon = getEl(assistantIconId);
-    assistantIcon.classList.add('assistant-loader');
-
-    const assistantResponseContainer = getEl(assistantMessageId);
-    let fullResponse = "";
-
-    try {
-        const res = await fetch(`${API_BASE}/query`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...requestData, query_text: queryText, chat_history: chatHistory })
+    // ── Process markdown ──
+    function processResponse(text) {
+        let html = marked.parse(text);
+        html = html.replace(/<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g, (_, lang, code) => {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = code;
+            return renderCodeWidget(tmp.textContent || '', lang);
         });
-
-        if (!res.ok) {
-            const errorData = await res.json();
-            throw new Error(errorData.detail || 'Failed to get a response.');
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            
-            const chunk = decoder.decode(value, { stream: true });
-            fullResponse += chunk;
-
-            assistantResponseContainer.innerHTML = processResponse(fullResponse);
-            
-            history.parentElement.scrollTop = history.parentElement.scrollHeight;
-        }
-
-        chatHistory.push({ role: 'assistant', content: fullResponse });
-        Prism.highlightAll(); 
-
-    } catch (error) {
-        assistantResponseContainer.innerHTML = `<p class="text-red-400">Error: ${error.message}</p>`;
-        chatHistory.pop(); 
-    } finally {
-        assistantIcon.classList.remove('assistant-loader');
-        history.parentElement.scrollTop = history.parentElement.scrollHeight;
-    }
-}
-
-    function processResponse(response) {
-        let processedResponse = marked.parse(response);
-        const codeTagRegex = /<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g;
-        processedResponse = processedResponse.replace(codeTagRegex, (match, language, codeContent) => {
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = codeContent;
-            const decodedCode = tempDiv.textContent || tempDiv.innerText || "";
-            return renderCodeWidget(decodedCode, language);
-        });
-        return processedResponse;
+        return html;
     }
 
-    function renderCodeWidget(code, language) {
-        if (!code) return '';
-        const prismLanguage = language === 'code' ? 'text' : language;
-        // Proper HTML escaping for the code content
-        const escapedCode = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return `
-            <div class="code-container">
-                <pre><code class="language-${prismLanguage}">${escapedCode.trim()}</code></pre>
+    function renderCodeWidget(code, lang) {
+        const safe = code.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        return `<div class="code-container">
+            <div class="code-header">
+                <span class="code-lang">${lang}</span>
                 <button class="copy-button" onclick="copyToClipboard(this)">Copy</button>
-            </div>`;
+            </div>
+            <pre><code class="language-${lang === 'code' ? 'text' : lang}">${safe.trim()}</code></pre>
+        </div>`;
     }
 
-    function copyToClipboard(button) {
-        const pre = button.previousElementSibling;
-        const code = pre.querySelector('code').textContent;
+    function copyToClipboard(btn) {
+        const code = btn.closest('.code-container').querySelector('code').textContent;
         navigator.clipboard.writeText(code).then(
-            () => showNotification('Code copied to clipboard!', 'success'),
-            () => showNotification('Failed to copy code.', 'error')
+            () => showNotification('Copied!', 'success'),
+            () => showNotification('Copy failed.')
         );
     }
 
+    // ── Send query ──
+    async function sendQuery() {
+        const queryText = chatInput.value.trim();
+        if (!queryText) return;
+        const requestData = getCommonRequestData();
+        if (!requestData) return;
+
+        lastQuery = queryText; // save for rate-limit retry
+
+        // Hide welcome, show history
+        getEl('chat-welcome').style.display = 'none';
+        const history = getEl('chat-history');
+        history.style.display = 'block';
+
+        // User message
+        history.insertAdjacentHTML('beforeend', `
+            <div class="msg-row user">
+                <div class="user-bubble">${escHtml(queryText)}</div>
+            </div>`);
+        chatInput.value = ''; chatInput.style.height = 'auto';
+        scrollChat();
+        chatHistory.push({ role: 'user', content: queryText });
+
+        // AI placeholder
+        const aiId = `ai-${Date.now()}`;
+        const avatarId = `av-${Date.now()}`;
+        history.insertAdjacentHTML('beforeend', `
+            <div class="msg-row" id="row-${aiId}">
+                <div class="ai-avatar loading" id="${avatarId}">✦</div>
+                <div class="ai-content">
+                    <div class="ai-name">University AI <span style="font-size:0.7rem;color:var(--text-muted);">· ${activeModel}</span></div>
+                    <div class="prose" id="${aiId}"></div>
+                </div>
+            </div>`);
+        scrollChat();
+
+        const container = getEl(aiId);
+        const avatar    = getEl(avatarId);
+
+        // ── Typewriter state ──
+        let fullResponse   = '';
+        let displayedText  = '';
+        let charQueue      = [];
+        let streamComplete = false;
+        let typingActive   = false;
+        let rateLimitHit   = false;
+
+        const cursorEl = document.createElement('span');
+        cursorEl.className = 'typing-cursor';
+        container.appendChild(cursorEl);
+
+        const CHARS_PER_TICK = 4;
+        const TICK_MS = 16;
+
+        async function runTyper() {
+            typingActive = true;
+            while (charQueue.length > 0 || !streamComplete) {
+                if (charQueue.length === 0) {
+                    await new Promise(r => setTimeout(r, TICK_MS));
+                    continue;
+                }
+                const batch = charQueue.splice(0, Math.max(CHARS_PER_TICK, Math.floor(charQueue.length / 20)));
+                displayedText += batch.join('');
+                container.innerHTML = '';
+                const pre = document.createElement('span');
+                pre.style.cssText = 'white-space:pre-wrap;font-family:inherit;line-height:1.78;';
+                pre.textContent = displayedText;
+                container.appendChild(pre);
+                container.appendChild(cursorEl);
+                scrollChat();
+                await new Promise(r => setTimeout(r, TICK_MS));
+            }
+            if (!rateLimitHit) {
+                container.innerHTML = processResponse(fullResponse);
+                Prism.highlightAll();
+            }
+            typingActive = false;
+        }
+
+        runTyper();
+
+        try {
+            const res = await fetch(`${API_BASE}/query`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...requestData,
+                    query_text: queryText,
+                    chat_history: chatHistory,
+                    model: activeModel,
+                })
+            });
+            if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Error'); }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const chunk = decoder.decode(value, { stream: true });
+                // Detect rate limit sentinel
+                if (chunk.includes('__RATE_LIMIT_ERROR__')) {
+                    rateLimitHit = true;
+                    streamComplete = true;
+                    while (typingActive) { await new Promise(r => setTimeout(r, 30)); }
+                    container.innerHTML = `<span style="color:#f87171;">Rate limit reached for <strong>${activeModel}</strong>. Please switch model and try again.</span>`;
+                    chatHistory.pop();
+                    avatar.classList.remove('loading');
+                    showRateLimitBanner();
+                    scrollChat();
+                    return;
+                }
+                fullResponse += chunk;
+                charQueue.push(...chunk);
+            }
+        } catch(e) {
+            streamComplete = true;
+            await new Promise(r => setTimeout(r, 50));
+            container.innerHTML = `<span style="color:#f87171;">Error: ${escHtml(e.message)}</span>`;
+            chatHistory.pop();
+            avatar.classList.remove('loading');
+            scrollChat();
+            return;
+        }
+
+        streamComplete = true;
+        while (typingActive) { await new Promise(r => setTimeout(r, 30)); }
+
+        // Parse sources from end of stream
+        let sources = [];
+        if (fullResponse.includes('__SOURCES__')) {
+            const parts = fullResponse.split('__SOURCES__');
+            fullResponse = parts[0].trim();
+            try {
+                sources = JSON.parse(parts[1].trim());
+            } catch(e) { console.error('Failed to parse sources', e); }
+            
+            if (!rateLimitHit) {
+                container.innerHTML = processResponse(fullResponse);
+                Prism.highlightAll();
+            }
+        }
+
+        chatHistory.push({ role: 'assistant', content: fullResponse });
+        avatar.classList.remove('loading');
+
+        // Append clickable source pills
+        let sourcesHtml = '';
+        const isGeneralKnowledge = fullResponse.toLowerCase().includes('general knowledge');
+        
+        if (sources.length > 0 && !isGeneralKnowledge) {
+            sourcesHtml = '<div class="sources-list" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">';
+            sources.forEach((s, idx) => {
+                const degreeUrl = encodeURIComponent(s.degree);
+                const yearUrl = encodeURIComponent(s.year);
+                const subUrl = encodeURIComponent(s.subject);
+                const fileUrl = encodeURIComponent(s.file);
+                const pdfUrl = `${API_BASE}/data/${degreeUrl}/Year_${yearUrl}/${subUrl}/${fileUrl}#page=${s.page}`;
+                sourcesHtml += `<button class="source-pill" onclick="openPdfViewer('${pdfUrl}', '${escHtml(s.file)}', '${s.page}')">📄 [${idx+1}] ${escHtml(s.file)} (p. ${s.page})</button>`;
+            });
+            sourcesHtml += '</div>';
+        }
+
+        getEl(`row-${aiId}`).querySelector('.ai-content').insertAdjacentHTML('beforeend', sourcesHtml + `
+            <div class="msg-actions">
+                <button class="msg-action-btn" onclick="copyResponseText(this)" title="Copy response">
+                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    Copy
+                </button>
+            </div>`);
+        scrollChat();
+    }
+
+    function copyResponseText(btn) {
+        const prose = btn.closest('.ai-content').querySelector('.prose');
+        navigator.clipboard.writeText(prose.innerText).then(
+            () => showNotification('Copied!', 'success'),
+            () => showNotification('Copy failed.')
+        );
+    }
+
+    function scrollChat() {
+        const s = getEl('chat-scroll');
+        s.scrollTop = s.scrollHeight;
+    }
+
+    function escHtml(str) {
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Quiz ──
     async function startQuiz() {
         const requestData = getCommonRequestData();
         if (!requestData) return;
-        const numQuestions = getEl('num-questions-quiz').value;
-
-        getEl('quiz-loader').classList.remove('hidden');
-        getEl('quiz-setup').classList.add('hidden');
-        getEl('quiz-container').classList.add('hidden');
-        getEl('quiz-result').classList.add('hidden');
-
+        const n = getEl('num-questions-quiz').value;
+        show('quiz-loader'); hide('quiz-setup'); hide('quiz-container'); hide('quiz-result');
         setTimeout(async () => {
             try {
                 const res = await fetch(`${API_BASE}/generate_quiz`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...requestData, num_questions: numQuestions })
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...requestData, num_questions: n })
                 });
-                if (!res.ok) {
-                    const errorData = await res.json();
-                    throw new Error(errorData.detail || 'Failed to generate quiz.');
-                }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed'); }
                 const data = await res.json();
-                if (!data.quiz || !data.quiz.length) throw new Error('Empty quiz generated.');
-                quizData = data.quiz;
-                currentQuestionIndex = 0;
+                if (!data.quiz?.length) throw new Error('Empty quiz.');
+                quizData = data.quiz; currentQuestionIndex = 0;
                 userAnswers = new Array(quizData.length).fill(null);
-                getEl('quiz-container').classList.remove('hidden');
-                displayQuestion();
-            } catch (error) {
-                showNotification(error.message);
-                getEl('quiz-setup').classList.remove('hidden');
-            } finally {
-                getEl('quiz-loader').classList.add('hidden');
-            }
+                show('quiz-container'); displayQuestion();
+            } catch(e) { showNotification(e.message); show('quiz-setup'); }
+            finally { hide('quiz-loader'); }
         }, 4000);
     }
 
     function displayQuestion() {
         if (currentQuestionIndex >= quizData.length) return;
-        const question = quizData[currentQuestionIndex];
-        const container = getEl('quiz-container');
-        const progress = ((currentQuestionIndex) / quizData.length) * 100;
-        
-        let optionsHTML = '';
-        question.options.forEach((option, index) => {
-            const optionId = `option-${index}`;
-            optionsHTML += `<div><input type="radio" id="${optionId}" name="quiz-option" value="${option}" class="radio-button hidden"><label for="${optionId}" class="quiz-option-label">${option}</label></div>`;
+        const q = quizData[currentQuestionIndex];
+        const progress = (currentQuestionIndex / quizData.length) * 100;
+        let opts = '';
+        q.options.forEach((o, i) => {
+            opts += `<div><input type="radio" id="opt${i}" name="qopt" value="${escHtml(o)}" class="radio-button" style="display:none">
+                     <label for="opt${i}" class="quiz-option-label">${escHtml(o)}</label></div>`;
         });
-        
-        container.innerHTML = `
-            <div class="glass-panel p-6 sm:p-8">
-                <div class="flex justify-between items-center mb-6">
+        getEl('quiz-container').innerHTML = `
+            <div class="glass-card" style="margin-top:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
                     <div>
-                        <p class="text-neutral-400 text-sm mb-2">Question ${currentQuestionIndex + 1} of ${quizData.length}</p>
-                        <div class="quiz-progress-bar w-48 h-2 bg-white/10 rounded-full overflow-hidden"><div class="quiz-progress-bar-inner" style="width: ${progress}%"></div></div>
+                        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;">Question ${currentQuestionIndex+1} of ${quizData.length}</p>
+                        <div style="width:180px;height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;">
+                            <div class="quiz-progress-bar-inner" style="width:${progress}%;"></div></div>
                     </div>
-                    <button onclick="restartQuiz()" class="secondary-btn text-sm py-2 px-4">New Quiz</button>
+                    <button onclick="restartQuiz()" class="secondary-btn" style="font-size:0.82rem;padding:7px 14px;">New Quiz</button>
                 </div>
-                <p class="text-xl font-semibold mt-1 text-white mb-6">${question.question}</p>
-                <div class="space-y-4">${optionsHTML}</div>
-                <div id="quiz-feedback" class="mt-6"></div>
-                <div class="flex flex-col sm:flex-row justify-between items-center mt-8 gap-4">
-                    <button onclick="backQuestion()" class="secondary-btn w-full sm:w-auto ${currentQuestionIndex === 0 ? 'invisible' : ''}">Back</button>
-                    <div class="flex w-full sm:w-auto gap-4">
-                        <button id="skip-btn" onclick="skipQuestion()" class="secondary-btn w-1/2 sm:w-auto">Skip</button>
-                        <button onclick="submitAnswer()" class="primary-btn w-1/2 sm:w-auto flex-grow">Submit</button>
+                <p style="font-size:1.05rem;font-weight:600;color:var(--text);margin-bottom:20px;">${escHtml(q.question)}</p>
+                <div style="display:flex;flex-direction:column;gap:10px;">${opts}</div>
+                <div id="quiz-feedback" style="margin-top:18px;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;gap:10px;">
+                    <button onclick="backQuestion()" class="secondary-btn" style="${currentQuestionIndex===0?'visibility:hidden':''}">← Back</button>
+                    <div style="display:flex;gap:10px;">
+                        <button id="skip-btn" onclick="skipQuestion()" class="secondary-btn">Skip</button>
+                        <button onclick="submitAnswer()" class="primary-btn">Submit Answer</button>
                     </div>
                 </div>
             </div>`;
-    }
-    
-    function skipQuestion() {
-        userAnswers[currentQuestionIndex] = 'skipped';
-        if (currentQuestionIndex < quizData.length - 1) {
-            nextQuestion();
-        } else {
-            showResults();
-        }
     }
 
     function submitAnswer() {
-        const selectedOption = document.querySelector('input[name="quiz-option"]:checked');
-        if (!selectedOption) {
-            showNotification('Please select an answer.');
-            return;
-        }
-        userAnswers[currentQuestionIndex] = selectedOption.value;
-        showFeedback();
-    }
-
-    function showFeedback() {
-        const question = quizData[currentQuestionIndex];
-        const isCorrect = userAnswers[currentQuestionIndex] === question.correct_answer;
-        const feedbackDiv = getEl('quiz-feedback');
-        
-        feedbackDiv.innerHTML = `
-            <div class="p-4 rounded-xl ${isCorrect ? 'bg-green-500/10 text-green-300' : 'bg-red-500/10 text-red-300'} border ${isCorrect ? 'border-green-500/20' : 'border-red-500/20'}">
-                <p class="font-bold text-lg">${isCorrect ? 'Correct!' : 'Incorrect.'}</p>
-                <p class="mt-1">The correct answer is: <strong>${question.correct_answer}</strong></p>
-                <p class="mt-3 text-sm text-neutral-400">${question.description}</p>
+        const sel = document.querySelector('input[name="qopt"]:checked');
+        if (!sel) { showNotification('Please select an answer.'); return; }
+        userAnswers[currentQuestionIndex] = sel.value;
+        const q = quizData[currentQuestionIndex];
+        const ok = sel.value === q.correct_answer;
+        getEl('quiz-feedback').innerHTML = `
+            <div style="padding:14px 18px;border-radius:12px;background:${ok?'rgba(34,197,94,0.1)':'rgba(239,68,68,0.1)'};border:1px solid ${ok?'rgba(34,197,94,0.3)':'rgba(239,68,68,0.3)'};">
+                <p style="font-weight:700;color:${ok?'#4ade80':'#f87171'};margin-bottom:4px;">${ok?'✓ Correct!':'✗ Incorrect'}</p>
+                <p style="font-size:0.88rem;margin-bottom:4px;">Correct answer: <strong style="color:var(--text);">${escHtml(q.correct_answer)}</strong></p>
+                <p style="font-size:0.83rem;color:var(--text-muted);">${escHtml(q.description||'')}</p>
             </div>`;
-
-        document.querySelectorAll('input[name="quiz-option"]').forEach(input => input.disabled = true);
-        getEl('skip-btn').classList.add('hidden');
-        const container = getEl('quiz-container');
-        const submitButton = container.querySelector('button.primary-btn');
-        submitButton.textContent = currentQuestionIndex < quizData.length - 1 ? 'Next Question' : 'Show Results';
-        submitButton.setAttribute('onclick', currentQuestionIndex < quizData.length - 1 ? 'nextQuestion()' : 'showResults()');
+        document.querySelectorAll('input[name="qopt"]').forEach(i => i.disabled = true);
+        const skipBtn = getEl('skip-btn'); if (skipBtn) skipBtn.style.display = 'none';
+        const submitBtn = document.querySelector('#quiz-container .primary-btn');
+        submitBtn.textContent = currentQuestionIndex < quizData.length - 1 ? 'Next Question →' : 'Show Results';
+        submitBtn.setAttribute('onclick', currentQuestionIndex < quizData.length - 1 ? 'nextQuestion()' : 'showResults()');
     }
 
-    function nextQuestion() {
-        currentQuestionIndex++;
-        displayQuestion();
-    }
-
-    function backQuestion() {
-        if (currentQuestionIndex > 0) {
-            currentQuestionIndex--;
-            displayQuestion();
-        }
-    }
+    function skipQuestion() { userAnswers[currentQuestionIndex] = 'skipped'; currentQuestionIndex < quizData.length - 1 ? nextQuestion() : showResults(); }
+    function nextQuestion() { currentQuestionIndex++; displayQuestion(); }
+    function backQuestion() { if (currentQuestionIndex > 0) { currentQuestionIndex--; displayQuestion(); } }
+    function restartQuiz() { hide('quiz-result'); hide('quiz-container'); show('quiz-setup'); }
 
     function showResults() {
-        getEl('quiz-container').classList.add('hidden');
-        const resultDiv = getEl('quiz-result');
-        resultDiv.classList.remove('hidden');
-
-        const score = userAnswers.reduce((acc, answer, i) => acc + (answer === quizData[i].correct_answer ? 1 : 0), 0);
-        const percentage = quizData.length > 0 ? (score / quizData.length) * 100 : 0;
-        const radius = 52;
-        const circumference = 2 * Math.PI * radius;
-        const offset = circumference - (percentage / 100) * circumference;
-
-        resultDiv.innerHTML = `
-            <div class="text-center glass-panel p-8 flex flex-col items-center">
-                <h3 class="text-3xl font-bold mb-4 text-white">Quiz Completed!</h3>
-                <div class="progress-circle my-4 relative w-[150px] h-[150px]">
-                    <svg class="transform -rotate-90" width="150" height="150" viewBox="0 0 120 120">
-                        <circle class="stroke-current text-white/10" stroke-width="10" fill="transparent" r="${radius}" cx="60" cy="60"></circle>
-                        <circle class="progress-circle-fg" stroke-width="10" stroke-linecap="round" fill="transparent" r="${radius}" cx="60" cy="60" style="stroke-dasharray:${circumference}; stroke-dashoffset:${circumference}; transition: stroke-dashoffset 1s ease-out;" id="progress-fg"></circle>
+        hide('quiz-container');
+        const score = userAnswers.reduce((a, ans, i) => a + (ans === quizData[i].correct_answer ? 1 : 0), 0);
+        const pct = quizData.length > 0 ? (score / quizData.length) * 100 : 0;
+        const r = 52, circ = 2 * Math.PI * r, offset = circ - (pct / 100) * circ;
+        const res = getEl('quiz-result');
+        res.innerHTML = `
+            <div class="glass-card" style="margin-top:4px;text-align:center;">
+                <h3 style="font-size:1.6rem;font-weight:700;color:var(--text);margin-bottom:6px;">Quiz Complete!</h3>
+                <p style="color:var(--text-muted);margin-bottom:24px;">You answered ${score} of ${quizData.length} correctly</p>
+                <div style="position:relative;width:150px;height:150px;margin:0 auto 20px;">
+                    <svg style="transform:rotate(-90deg);" width="150" height="150" viewBox="0 0 120 120">
+                        <circle stroke="rgba(255,255,255,0.08)" stroke-width="10" fill="transparent" r="${r}" cx="60" cy="60"/>
+                        <circle class="progress-circle-fg" stroke-width="10" stroke-linecap="round" fill="transparent" r="${r}" cx="60" cy="60"
+                            style="stroke-dasharray:${circ};stroke-dashoffset:${circ};transition:stroke-dashoffset 1s ease;" id="pfg"/>
                     </svg>
-                    <div class="absolute inset-0 flex items-center justify-center text-2xl font-extrabold text-white">${score}/${quizData.length}</div>
+                    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;color:var(--text);">${score}/${quizData.length}</div>
                 </div>
-                <p class="text-xl text-neutral-300 mb-6">You scored ${Math.round(percentage)}%</p>
-                <button onclick="restartQuiz()" class="primary-btn">Restart Quiz</button>
+                <p style="font-size:1.1rem;color:var(--text-dim);margin-bottom:24px;">${Math.round(pct)}% Score</p>
+                <button onclick="restartQuiz()" class="primary-btn">Try Again</button>
             </div>`;
-        
-        setTimeout(() => { getEl('progress-fg').style.strokeDashoffset = offset; }, 100);
+        show('quiz-result');
+        setTimeout(() => { const f = getEl('pfg'); if (f) f.style.strokeDashoffset = offset; }, 120);
     }
 
-    function restartQuiz() {
-        getEl('quiz-result').classList.add('hidden');
-        getEl('quiz-container').classList.add('hidden');
-        getEl('quiz-setup').classList.remove('hidden');
-    }
-
+    // ── Essay ──
     async function generateEssay() {
         const requestData = getCommonRequestData();
         if (!requestData) return;
-        const numQuestions = getEl('num-questions-essay').value;
-
-        getEl('essay-loader').classList.remove('hidden');
-        getEl('essay-output').innerHTML = '';
-        getEl('essay-setup').classList.add('hidden');
-
+        const n = getEl('num-questions-essay').value;
+        show('essay-loader'); hide('essay-setup'); getEl('essay-output').innerHTML = '';
         setTimeout(async () => {
             try {
                 const res = await fetch(`${API_BASE}/generate_essay`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...requestData, num_questions: numQuestions })
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...requestData, num_questions: n })
                 });
-                if (!res.ok) {
-                    const errorData = await res.json();
-                    throw new Error(errorData.detail || 'Failed to generate essay questions.');
-                }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed'); }
                 const data = await res.json();
-                if (!data.essays || !data.essays.length) throw new Error('Empty essay questions generated.');
-                
-                const output = getEl('essay-output');
-                let outputHTML = `
-                    <div class="flex justify-end mb-4">
-                        <button onclick="restartEssay()" class="secondary-btn">New Essay Questions</button>
-                    </div>
-                `;
+                if (!data.essays?.length) throw new Error('Empty essay data.');
+                let html = `<div style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+                    <button onclick="restartEssay()" class="secondary-btn">New Questions</button></div>`;
                 data.essays.forEach((item, i) => {
-                    const processedAnswer = processResponse(item.answer);
-                    outputHTML += `
-                        <div class="glass-panel p-6 mb-6">
-                            <h3 class="text-xl font-semibold text-neutral-100 mb-4">Question ${i + 1}: ${item.question}</h3>
-                            <div class="prose prose-invert max-w-none text-neutral-300">${processedAnswer}</div>
-                        </div>`;
+                    html += `<div class="glass-card" style="margin-bottom:16px;">
+                        <h3 style="font-size:1rem;font-weight:700;color:var(--text);margin-bottom:14px;">Q${i+1}: ${escHtml(item.question)}</h3>
+                        <div class="prose" style="border-top:1px solid var(--border);padding-top:14px;">${processResponse(item.answer)}</div>
+                    </div>`;
                 });
-                output.innerHTML = outputHTML;
+                getEl('essay-output').innerHTML = html;
                 Prism.highlightAll();
-            } catch (error) {
-                showNotification(error.message);
-                getEl('essay-setup').classList.remove('hidden');
-            } finally {
-                getEl('essay-loader').classList.add('hidden');
-            }
+            } catch(e) { showNotification(e.message); show('essay-setup'); }
+            finally { hide('essay-loader'); }
         }, 4000);
     }
 
-    function restartEssay() {
-        getEl('essay-output').innerHTML = '';
-        getEl('essay-setup').classList.remove('hidden');
+    function restartEssay() { getEl('essay-output').innerHTML = ''; show('essay-setup'); }
+
+    // ── Helpers ──
+    function show(id) { const el = getEl(id); el.style.display = ''; el.classList.remove('hidden'); }
+    function hide(id) { const el = getEl(id); el.style.display = 'none'; el.classList.add('hidden'); }
+
+    // ── PDF Split-Screen Logic ──
+    function openPdfViewer(url, title, page) {
+        getEl('pdf-panel').classList.add('open');
+        getEl('pdf-title').textContent = `${title} (Page ${page})`;
+        getEl('pdf-iframe').src = url;
+    }
+    
+    function closePdfViewer() {
+        getEl('pdf-panel').classList.remove('open');
+        setTimeout(() => getEl('pdf-iframe').src = '', 300); // clear src after animation
     }
 </script>
 </body>
 </html>
-

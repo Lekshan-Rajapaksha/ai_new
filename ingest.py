@@ -32,12 +32,12 @@ for degree in os.listdir('./data'):
                         reader = SimpleDirectoryReader(input_dir=subject_path, required_exts=[".pdf"])
                         docs_for_subject = reader.load_data()
                         for doc in docs_for_subject:
-                            # UPDATED: Add the 'subject' to the metadata
-                            doc.metadata = {
+                            # UPDATED: Add the 'subject' to the metadata without wiping existing metadata (file_name, page_label)
+                            doc.metadata.update({
                                 "degree": degree, 
                                 "year": year.replace('Year_', ''), 
                                 "subject": subject
-                            }
+                            })
                         documents.extend(docs_for_subject)
 
 if not documents:

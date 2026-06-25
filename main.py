@@ -4,6 +4,7 @@ import re
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from llama_index.core.memory import ChatMemoryBuffer
 from llama_index.core.llms import ChatMessage, MessageRole
 from pydantic import BaseModel
@@ -13,12 +14,12 @@ from llama_index.core import VectorStoreIndex, PromptTemplate
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.groq import Groq
+from llama_index.llms.gemini import Gemini
 from llama_index.core.vector_stores import MetadataFilters, ExactMatchFilter
 from llama_index.core import Settings
 from fastapi.responses import StreamingResponse
 from typing import AsyncIterator
 import random
-# --- 1. ADDED IMPORTS FOR CACHING ---
 from cachetools import TTLCache
 from cachetools.keys import hashkey
 import asyncio
@@ -36,6 +37,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount the data folder so PDFs can be fetched directly by the frontend viewer
+app.mount("/data", StaticFiles(directory="./data"), name="data")
+
 # Load index from ChromaDB
 db = chromadb.PersistentClient(path="./chroma_db")
 chroma_collection = db.get_collection("university_ai")
@@ -45,16 +49,50 @@ index = VectorStoreIndex.from_vector_store(
     embed_model=embed_model,
 )
 
-# Initialize LLM
-llm = Groq(
-    # NOTE: Corrected model to a current, supported one to prevent errors.
+# ── LLM Registry ─────────────────────────────────────────────
+groq_llm = Groq(
     model="llama-3.1-8b-instant",
     api_key=os.environ.get("GROQ_API_KEY"),
     temperature=0.6,
     top_p=0.9
 )
 
-Settings.llm = llm
+_gemini_key = os.environ.get("GEMINI_API_KEY", "")
+
+gemini_flash = None
+gemini_15_flash = None
+gemini_15_pro = None
+
+if _gemini_key:
+    try:
+        gemini_flash = Gemini(
+            model_name="models/gemini-2.0-flash",
+            api_key=_gemini_key,
+            temperature=0.6,
+        )
+        gemini_15_flash = Gemini(
+            model_name="models/gemini-1.5-flash",
+            api_key=_gemini_key,
+            temperature=0.6,
+        )
+        gemini_15_pro = Gemini(
+            model_name="models/gemini-1.5-pro",
+            api_key=_gemini_key,
+            temperature=0.6,
+        )
+    except Exception as e:
+        print(f"⚠️ Failed to initialize Gemini models: {e}")
+
+LLMS = {
+    "groq":             groq_llm,
+    "gemini-2.0-flash": gemini_flash,
+    "gemini-1.5-flash": gemini_15_flash,
+    "gemini-1.5-pro":   gemini_15_pro,
+}
+
+
+# Default to groq for Settings (used by quiz/essay generators)
+Settings.llm = groq_llm
 Settings.embed_model = embed_model
 
 # --- 2. INITIALIZED CACHE ---
@@ -156,9 +194,15 @@ class QueryRequest(BaseModel):
     selected_pdfs: List[str]
     query_text: str
     chat_history: List[ChatMessageRequest]
+    model: Optional[str] = "groq"   # groq | gemini-2.0-flash | gemini-1.5-flash | gemini-1.5-pro
 
 
-async def stream_chat_engine_func(degree: str, year: str, subject: str, selected_pdfs: List[str], query_text: str, chat_history: List[ChatMessageRequest]) -> AsyncIterator[str]:
+async def stream_chat_engine_func(
+    degree: str, year: str, subject: str,
+    selected_pdfs: List[str], query_text: str,
+    chat_history: List[ChatMessageRequest],
+    model: str = "groq"
+) -> AsyncIterator[str]:
     if not all([degree, year, subject, selected_pdfs]):
         yield "Error: Missing required fields: degree, year, subject, and selected_pdfs."
         return
@@ -166,8 +210,14 @@ async def stream_chat_engine_func(degree: str, year: str, subject: str, selected
         yield "Error: Vector index is not available."
         return
 
+    # Pick the LLM
+    llm_instance = LLMS.get(model) or groq_llm
+    if llm_instance is None:
+        yield f"Error: Model '{model}' is not configured. Please check your API key."
+        return
+
     filters = create_dynamic_filters(degree, year, subject, selected_pdfs)
-    
+
     role_mapping = {"user": MessageRole.USER, "assistant": MessageRole.ASSISTANT}
     history = [ChatMessage(role=role_mapping.get(msg.role.lower(), MessageRole.USER), content=msg.content) for msg in chat_history]
     memory = ChatMemoryBuffer.from_defaults(chat_history=history, token_limit=3000)
@@ -179,6 +229,7 @@ async def stream_chat_engine_func(degree: str, year: str, subject: str, selected
          "Always write in a friendly, encouraging tone, but keep answers focused and easy to read. \n\n"
          "### Formatting Rules:\n"
          "- Use Markdown for structure.\n"
+         "- **CRITICAL**: For mathematical equations, you MUST use LaTeX formatting. Use `$$` for block equations (e.g. `$$ E = mc^2 $$`) and `$` for inline math (e.g. `$x^2$`). Never use raw text for fractions or powers.\n"
          "- Start each main idea with a **clear heading** (###).\n"
          "- Highlight **important keywords** with bold (**word**).\n"
          "- Use bulleted lists for clarity, with one idea per line.\n"
@@ -187,8 +238,8 @@ async def stream_chat_engine_func(degree: str, year: str, subject: str, selected
          "- Break explanations into small, digestible chunks.\n"
          "- Where helpful, include short examples, formulas, or analogies.\n"
          "- Keep language simple, avoiding jargon unless necessary (and define it if used).\n"
-         "- When the answer is based on provided context, clearly connect the explanation to it.\n"
-         "- If context does not contain the answer, say it’s from general knowledge.\n"
+         "- When the answer is based on provided context, clearly connect the explanation to the course materials provided.\n"
+         "- If the context does not contain the answer, DO NOT pretend it does. Answer from general knowledge and EXPLICITLY state: 'This is from general knowledge'.\n"
          "- Conclude with a supportive question like: "
          "'Would you like me to show a worked example?' or 'Shall I explain this in more detail?'\n\n"
          "---------------------\n"
@@ -198,19 +249,57 @@ async def stream_chat_engine_func(degree: str, year: str, subject: str, selected
          "Answer (well-formatted with Markdown headers and clear line breaks):"
     )
 
-    chat_engine = index.as_chat_engine(
-        chat_mode="context",
-        memory=memory,
-        system_prompt=system_prompt,
-        filters=filters,
-        similarity_top_k=5,
-        streaming=True
-    )
-    
-    response_stream = await chat_engine.astream_chat(query_text)
-    
-    async for token in response_stream.async_response_gen():
-        yield token
+    try:
+        chat_engine = index.as_chat_engine(
+            chat_mode="context",
+            memory=memory,
+            system_prompt=system_prompt,
+            filters=filters,
+            similarity_top_k=5,
+            streaming=True,
+            llm=llm_instance,
+        )
+
+        response_stream = await chat_engine.astream_chat(query_text)
+
+        async for token in response_stream.async_response_gen():
+            yield token
+
+        # After streaming completes, extract source nodes and append citations
+        sources = []
+        if hasattr(response_stream, "source_nodes") and response_stream.source_nodes:
+            for node in response_stream.source_nodes:
+                if "file_name" in node.metadata:
+                    sources.append({
+                        "file": node.metadata["file_name"],
+                        "page": node.metadata.get("page_label", "1"),
+                        "degree": degree,
+                        "year": year,
+                        "subject": subject
+                    })
+        
+        # Deduplicate sources based on file and page
+        unique_sources = []
+        seen = set()
+        for s in sources:
+            key = f"{s['file']}::{s['page']}"
+            if key not in seen:
+                seen.add(key)
+                unique_sources.append(s)
+                
+        if unique_sources:
+            yield f"\n\n__SOURCES__\n{json.dumps(unique_sources)}"
+
+    except Exception as e:
+        err_str = str(e).lower()
+        if "429" in str(e) or "rate limit" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
+            print(f"⚠️ Rate limit hit for model '{model}': {e}")
+            yield "\n__RATE_LIMIT_ERROR__\n"
+        else:
+            print(f"❌ LLM error for model '{model}': {e}")
+            yield f"\nError: {str(e)}\n"
+
+
 
 def generate_quiz_func(degree: str, year: str, subject: str, selected_pdfs: List[str], num_questions: int):
     pregen_quiz = _load_pregenerated_quiz(degree, year, subject, num_questions)
@@ -322,39 +411,35 @@ class GenerateRequest(BaseModel):
     selected_pdfs: List[str]
     num_questions: int
 
-# --- 3. REPLACED /query ENDPOINT WITH CACHING LOGIC ---
 @app.post("/query")
 async def query(request: QueryRequest):
-    # Create a unique key for the request based on its content.
-    # This ensures that a question for a different subject is not mixed up.
+    model = request.model or "groq"
     cache_key = hashkey(
         request.degree,
         request.year,
         request.subject,
-        tuple(request.selected_pdfs), # Lists must be converted to tuples to be hashable
-        request.query_text
+        tuple(request.selected_pdfs),
+        request.query_text,
+        model,  # cache separately per model
     )
 
-    # --- HANDLE CACHE HIT ---
+    # --- CACHE HIT ---
     if cache_key in cache:
-        print(f"✅ Cache HIT for query: '{request.query_text}'")
+        print(f"✅ Cache HIT [{model}] for query: '{request.query_text}'")
         cached_chunks = cache[cache_key]
 
-        # Define a new generator that streams the cached chunks
         async def stream_cached_response():
             for chunk in cached_chunks:
                 yield chunk
-                await asyncio.sleep(0.001) # Small sleep to ensure chunks are sent progressively
+                await asyncio.sleep(0.001)
 
         return StreamingResponse(stream_cached_response(), media_type="text/event-stream")
 
-    # --- HANDLE CACHE MISS ---
-    print(f"ℹ️ Cache MISS for query: '{request.query_text}'")
-    
-    # This generator will stream the response to the user AND save the chunks for caching
+    # --- CACHE MISS ---
+    print(f"ℹ️ Cache MISS [{model}] for query: '{request.query_text}'")
+
     async def stream_and_cache_response():
         all_chunks = []
-        # Call the original function that talks to the Groq API
         async for token in stream_chat_engine_func(
             request.degree,
             request.year,
@@ -362,12 +447,15 @@ async def query(request: QueryRequest):
             request.selected_pdfs,
             request.query_text,
             request.chat_history,
+            model=model,
         ):
-            all_chunks.append(token) # Save chunk for caching
-            yield token              # Stream chunk to the user
-        
-        # After the stream is complete, save the full response to the cache
-        cache[cache_key] = all_chunks
+            # Don't cache rate-limit errors
+            if "__RATE_LIMIT_ERROR__" not in token:
+                all_chunks.append(token)
+            yield token
+
+        if all_chunks:
+            cache[cache_key] = all_chunks
 
     return StreamingResponse(stream_and_cache_response(), media_type="text/event-stream")
 
