@@ -642,6 +642,43 @@
             cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 4px;
         }
         .source-pill:hover { background: var(--amber-dim); color: var(--amber-light); border-color: rgba(245,158,11,0.3); }
+
+        /* Data Portal Styles */
+        .tree-list ul {
+            list-style: none;
+            padding-left: 18px;
+        }
+        .tree-node {
+            margin-bottom: 4px;
+        }
+        .tree-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s;
+        }
+        .tree-label:hover {
+            background: rgba(255,255,255,0.04);
+            color: var(--text);
+        }
+        .tree-label.active-folder {
+            background: var(--amber-dim) !important;
+            color: var(--amber-light) !important;
+        }
+        .pdf-name-link {
+            transition: color 0.15s;
+        }
+        .pdf-name-link:hover {
+            color: var(--amber-light) !important;
+            text-decoration: underline;
+        }
+        .drop-zone:hover {
+            border-color: var(--amber) !important;
+            background: rgba(245,158,11,0.03) !important;
+        }
     </style>
 </head>
 <body>
@@ -679,6 +716,12 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
             </svg>
             <span class="nav-label">Essay Practice</span>
+        </button>
+        <button class="nav-item" id="nav-data" onclick="openTab('data')" aria-label="Data Sources">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+            <span class="nav-label">Data Sources</span>
         </button>
     </nav>
 
@@ -837,6 +880,109 @@
             </div>
         </div>
     </div>
+
+    <!-- ─── DATA PORTAL PANEL ─── -->
+    <div class="tab-panel" id="data-panel">
+        <div class="panel-scroll custom-scrollbar">
+            <div class="panel-center" style="max-width: 960px;">
+                <div class="glass-card" style="margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                    <div>
+                        <p class="panel-title gradient-text" style="margin-bottom: 4px;">Data Portal</p>
+                        <p class="panel-sub" style="margin-bottom: 0;">Manage your degrees, subjects, and study materials. Upload PDF files for real-time AI indexing.</p>
+                    </div>
+                    <button onclick="loadDataHierarchy()" class="secondary-btn" style="font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+                        <span>🔄</span> Refresh Explorer
+                    </button>
+                </div>
+                
+                <div class="data-layout" style="display: flex; gap: 24px; flex-wrap: wrap;">
+                    <!-- LEFT COLUMN: Explorer -->
+                    <div class="data-explorer-card glass-card" style="flex: 1.2; min-width: 340px; padding: 24px; display: flex; flex-direction: column;">
+                        <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+                            <span>📁</span> Data Explorer
+                        </h3>
+                        <div id="data-hierarchy-tree" class="custom-scrollbar" style="max-height: 480px; overflow-y: auto; padding-right: 6px;">
+                            <div style="text-align: center; padding: 40px 0; color: var(--text-muted);">
+                                <div class="gem-loader" style="margin: 0 auto 12px; width: 36px; height: 36px; font-size: 14px;">🎓</div>
+                                <p style="font-size: 0.85rem;">Loading folder structure...</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- RIGHT COLUMN: Upload and Quick Actions -->
+                    <div class="data-actions-card" style="flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 24px;">
+                        <!-- Upload Form -->
+                        <div class="glass-card upload-section-card" style="padding: 24px; border-color: rgba(245,158,11,0.15);">
+                            <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+                                <span>📤</span> Upload Materials
+                            </h3>
+                            <div id="selected-path-banner" style="background: rgba(255,255,255,0.03); border: 1px dashed var(--border); padding: 14px; border-radius: 12px; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.45;">
+                                Select a subject folder (e.g. <strong>mpr</strong>) in the <strong>Data Explorer</strong> on the left to upload files.
+                            </div>
+                            
+                            <div id="upload-form-wrapper" style="display: none;">
+                                <form id="pdf-upload-form" onsubmit="handleUpload(event)">
+                                    <div class="drop-zone" id="drop-zone" style="border: 2px dashed var(--border); border-radius: 12px; padding: 32px 20px; text-align: center; cursor: pointer; transition: all 0.2s; margin-bottom: 16px; background: rgba(255,255,255,0.01);">
+                                        <span style="font-size: 2.2rem; display: block; margin-bottom: 10px;">📄</span>
+                                        <span style="font-size: 0.88rem; color: var(--text-dim); display: block; margin-bottom: 4px; font-weight: 500;" id="drop-zone-text">Click to choose a PDF or drag it here</span>
+                                        <span style="font-size: 0.72rem; color: var(--text-muted);">PDF files only</span>
+                                        <input type="file" id="pdf-file-input" accept=".pdf" style="display: none;">
+                                    </div>
+                                    <button type="submit" class="primary-btn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;">
+                                        <span>⚡</span> Upload & Index Document
+                                    </button>
+                                </form>
+                                <div id="upload-progress-wrapper" style="display: none; margin-top: 16px; text-align: center; padding: 12px;">
+                                    <div class="gem-loader" style="margin: 0 auto 16px;">📤</div>
+                                    <p style="font-size: 0.9rem; color: var(--text-dim); font-weight: 600;" id="upload-progress-text">Saving and indexing document...</p>
+                                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; line-height: 1.4;">Extracting text and generating AI embeddings. Please do not close this tab.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Quick Actions -->
+                        <div class="glass-card" style="padding: 24px;">
+                            <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+                                <span>➕</span> Quick Actions
+                            </h3>
+                            
+                            <!-- Add Degree -->
+                            <div style="margin-bottom: 24px;">
+                                <label style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 8px; letter-spacing: 0.05em;">Add New Degree Program</label>
+                                <div style="display: flex; gap: 8px;">
+                                    <input type="text" id="new-degree-input" placeholder="e.g. Mechanical_Engineering" style="flex: 1; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 0.88rem; outline: none; transition: border-color 0.2s;">
+                                    <button onclick="createNewDegree()" class="secondary-btn" style="padding: 10px 18px; font-weight: 600; font-size: 0.85rem; border-color: rgba(255,255,255,0.15);">Add</button>
+                                </div>
+                            </div>
+                            
+                            <!-- Add Subject -->
+                            <div>
+                                <label style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 8px; letter-spacing: 0.05em;">Add New Subject Folder</label>
+                                <div style="display: flex; flex-direction: column; gap: 10px;">
+                                    <div style="display: flex; gap: 8px;">
+                                        <select id="new-subject-degree" class="styled-select" style="flex: 1.2; font-size: 0.85rem; padding: 10px 14px;">
+                                            <option value="" disabled selected>Select Degree</option>
+                                        </select>
+                                        <select id="new-subject-year" class="styled-select" style="flex: 0.8; font-size: 0.85rem; padding: 10px 14px;">
+                                            <option value="" disabled selected>Year</option>
+                                            <option value="1">Year 1</option>
+                                            <option value="2">Year 2</option>
+                                            <option value="3">Year 3</option>
+                                            <option value="4">Year 4</option>
+                                        </select>
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <input type="text" id="new-subject-name" placeholder="e.g. Thermodynamics" style="flex: 1; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 0.88rem; outline: none; transition: border-color 0.2s;">
+                                        <button onclick="createNewSubject()" class="secondary-btn" style="padding: 10px 18px; font-weight: 600; font-size: 0.85rem; white-space: nowrap; border-color: rgba(255,255,255,0.15);">Create Subject</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
     </div>
 </div>
 
@@ -961,6 +1107,7 @@
         chat:  { panel: 'chat-panel',  nav: 'nav-chat',  label: 'Chat' },
         quiz:  { panel: 'quiz-panel',  nav: 'nav-quiz',  label: 'Quiz Generator' },
         essay: { panel: 'essay-panel', nav: 'nav-essay', label: 'Essay Practice' },
+        data:  { panel: 'data-panel',  nav: 'nav-data',  label: 'Data Sources' },
     };
     function openTab(name) {
         Object.entries(TABS).forEach(([k, v]) => {
@@ -968,6 +1115,9 @@
             getEl(v.nav).classList.toggle('active', k === name);
         });
         getEl('topbar-label').textContent = TABS[name].label;
+        if (name === 'data') {
+            loadDataHierarchy();
+        }
     }
 
     // ── Load degrees on init ──
@@ -1392,6 +1542,364 @@
     function closePdfViewer() {
         getEl('pdf-panel').classList.remove('open');
         setTimeout(() => getEl('pdf-iframe').src = '', 300); // clear src after animation
+    }
+
+    // ── Data Portal Logic ──
+    let selectedUploadTarget = null; // { degree, year, subject }
+
+    async function loadDataHierarchy() {
+        try {
+            const res = await fetch(`${API_BASE}/data_hierarchy`);
+            if (!res.ok) throw new Error('Failed to load data hierarchy.');
+            const data = await res.json();
+            
+            // 1. Render Explorer Tree
+            renderHierarchyTree(data.hierarchy);
+            
+            // 2. Update Select Dropdowns in Quick Actions & Sidebar
+            updateDegreeDropdowns(Object.keys(data.hierarchy));
+            
+        } catch(e) {
+            showNotification(e.message);
+            getEl('data-hierarchy-tree').innerHTML = `<p style="color:#f87171; font-size:0.85rem; padding: 12px;">Error: ${escHtml(e.message)}</p>`;
+        }
+    }
+
+    function renderHierarchyTree(hierarchy) {
+        const container = getEl('data-hierarchy-tree');
+        if (!hierarchy || Object.keys(hierarchy).length === 0) {
+            container.innerHTML = `<p style="color:var(--text-muted); font-size:0.85rem; padding: 12px; text-align: center;">No degree folders found. Create one using Quick Actions!</p>`;
+            return;
+        }
+        
+        let html = '<ul class="tree-list" style="list-style: none; padding-left: 0; margin: 0;">';
+        for (const degree in hierarchy) {
+            html += `<li class="tree-node degree-node" style="margin-bottom: 6px;">
+                <div class="tree-label" onclick="toggleTreeNode(this)" style="display:flex; align-items:center; gap:8px; padding: 8px 10px; border-radius: 8px; cursor:pointer; font-weight: 600; color:var(--text); transition: background 0.2s;">
+                    <span class="tree-arrow" style="font-size: 0.7rem; width: 12px;">▶</span> <span class="tree-icon">🎓</span> <span>${degree.replace(/_/g, ' ')}</span>
+                </div>
+                <ul class="tree-sublist" style="list-style: none; padding-left: 18px; display: none; margin-top: 4px;">`;
+                
+            const years = hierarchy[degree];
+            for (const year in years) {
+                html += `<li class="tree-node year-node" style="margin-bottom: 4px;">
+                    <div class="tree-label" onclick="toggleTreeNode(this)" style="display:flex; align-items:center; gap:8px; padding: 6px 8px; border-radius: 6px; cursor:pointer; font-size:0.9rem; color:var(--text-dim); transition: background 0.2s;">
+                        <span class="tree-arrow" style="font-size: 0.7rem; width: 12px;">▶</span> <span class="tree-icon">📅</span> <span>${year.replace(/_/g, ' ')}</span>
+                    </div>
+                    <ul class="tree-sublist" style="list-style: none; padding-left: 18px; display: none; margin-top: 4px;">`;
+                    
+                const subjects = years[year];
+                let hasSubjects = false;
+                for (const subject in subjects) {
+                    hasSubjects = true;
+                    const pdfs = subjects[subject];
+                    const hasPdfs = pdfs && pdfs.length > 0;
+                    
+                    html += `<li class="tree-node subject-node" style="margin-bottom: 3px;">
+                        <div class="tree-label subject-label-item" onclick="selectSubjectFolder('${degree}', '${year.replace('Year_', '')}', '${subject}', this)" style="display:flex; align-items:center; justify-content: space-between; padding: 6px 8px; border-radius: 6px; cursor:pointer; font-size:0.85rem; color:var(--text-dim); transition: background 0.2s;">
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span class="tree-arrow" style="font-size: 0.7rem; width: 12px;">${hasPdfs ? '▶' : '•'}</span>
+                                <span class="tree-icon">📚</span>
+                                <strong class="subject-title-span">${subject.replace(/_/g, ' ')}</strong>
+                            </div>
+                            <span style="font-size:0.75rem; color:var(--text-muted); padding-right: 4px;">${hasPdfs ? pdfs.length : 0} files</span>
+                        </div>`;
+                        
+                    if (hasPdfs) {
+                        html += `<ul class="tree-sublist" style="list-style: none; padding-left: 20px; display: none; margin-top: 4px; border-left: 1px dashed rgba(255,255,255,0.06); margin-left: 12px;">`;
+                        pdfs.forEach(pdf => {
+                            const pdfUrl = `${API_BASE}/data/${encodeURIComponent(degree)}/${encodeURIComponent(year)}/${encodeURIComponent(subject)}/${encodeURIComponent(pdf)}#page=1`;
+                            html += `<li style="display:flex; align-items:center; gap:8px; padding: 5px 8px; font-size:0.82rem; color:var(--text-muted); border-radius: 4px; transition: color 0.2s;">
+                                <span>📄</span>
+                                <span class="pdf-name-link" style="cursor:pointer; text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" onclick="openPdfViewer('${pdfUrl}', '${escHtml(pdf)}', 1)">${escHtml(pdf)}</span>
+                            </li>`;
+                        });
+                        html += '</ul>';
+                    }
+                    html += '</li>';
+                }
+                if (!hasSubjects) {
+                    html += `<li style="padding: 6px 8px; font-size:0.8rem; color:var(--text-muted); font-style: italic;">No subjects created.</li>`;
+                }
+                html += '</ul></li>';
+            }
+            html += '</ul></li>';
+        }
+        html += '</ul>';
+        container.innerHTML = html;
+        
+        // Add hover effects dynamically to tree labels
+        container.querySelectorAll('.tree-label').forEach(label => {
+            label.addEventListener('mouseenter', () => {
+                if (!label.classList.contains('active-folder')) {
+                    label.style.background = 'rgba(255,255,255,0.04)';
+                }
+            });
+            label.addEventListener('mouseleave', () => {
+                if (!label.classList.contains('active-folder')) {
+                    label.style.background = 'transparent';
+                }
+            });
+        });
+    }
+
+    function toggleTreeNode(el) {
+        const parentLi = el.parentElement;
+        const arrow = el.querySelector('.tree-arrow');
+        const sublist = parentLi.querySelector('.tree-sublist');
+        if (sublist) {
+            if (sublist.style.display === 'none' || sublist.style.display === '') {
+                sublist.style.display = 'block';
+                if (arrow && arrow.textContent === '▶') arrow.textContent = '▼';
+            } else {
+                sublist.style.display = 'none';
+                if (arrow && arrow.textContent === '▼') arrow.textContent = '▶';
+            }
+        }
+    }
+
+    function selectSubjectFolder(degree, year, subject, el) {
+        // Remove styling from previous selection
+        document.querySelectorAll('.subject-label-item').forEach(item => {
+            item.classList.remove('active-folder');
+            item.style.background = 'transparent';
+            item.style.color = 'var(--text-dim)';
+        });
+        
+        // Style selected element
+        el.classList.add('active-folder');
+        el.style.background = 'var(--amber-dim)';
+        el.style.color = 'var(--amber-light)';
+        
+        selectedUploadTarget = { degree, year, subject };
+        
+        // Toggle PDF sublist if it exists
+        const parentLi = el.parentElement;
+        const arrow = el.querySelector('.tree-arrow');
+        const sublist = parentLi.querySelector('.tree-sublist');
+        if (sublist && (sublist.style.display === 'none' || sublist.style.display === '')) {
+            sublist.style.display = 'block';
+            if (arrow && arrow.textContent === '▶') arrow.textContent = '▼';
+        }
+        
+        // Update Upload Card Header Info
+        const banner = getEl('selected-path-banner');
+        banner.innerHTML = `Uploading to: <strong style="color:var(--amber); font-size: 0.9rem;">${degree.replace(/_/g, ' ')} &gt; Year ${year} &gt; ${subject.replace(/_/g, ' ')}</strong>`;
+        
+        // Show file upload form
+        getEl('upload-form-wrapper').style.display = 'block';
+        getEl('pdf-file-input').value = '';
+        getEl('drop-zone-text').innerHTML = `Click to choose a PDF or drag it here`;
+        getEl('pdf-upload-form').style.display = 'block';
+        getEl('upload-progress-wrapper').style.display = 'none';
+        
+        // Setup Drag & Drop listeners once
+        setupDragAndDrop();
+    }
+
+    function setupDragAndDrop() {
+        const dropZone = getEl('drop-zone');
+        const fileInput = getEl('pdf-file-input');
+        
+        if (dropZone.dataset.initialized) return;
+        dropZone.dataset.initialized = 'true';
+        
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--amber)';
+            dropZone.style.background = 'var(--amber-dim)';
+        });
+        
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.style.borderColor = 'var(--border)';
+            dropZone.style.background = 'rgba(255,255,255,0.01)';
+        });
+        
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--border)';
+            dropZone.style.background = 'rgba(255,255,255,0.01)';
+            
+            if (e.dataTransfer.files.length > 0) {
+                const file = e.dataTransfer.files[0];
+                if (file.name.toLowerCase().endsWith('.pdf')) {
+                    fileInput.files = e.dataTransfer.files;
+                    getEl('drop-zone-text').innerHTML = `Selected: <strong style="color:var(--amber-light);">${escHtml(file.name)}</strong>`;
+                } else {
+                    showNotification('Only PDF documents are supported.');
+                }
+            }
+        });
+        
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                const file = fileInput.files[0];
+                getEl('drop-zone-text').innerHTML = `Selected: <strong style="color:var(--amber-light);">${escHtml(file.name)}</strong>`;
+            }
+        });
+    }
+
+    async function handleUpload(event) {
+        event.preventDefault();
+        if (!selectedUploadTarget) {
+            showNotification('Please select a target folder first.');
+            return;
+        }
+        
+        const fileInput = getEl('pdf-file-input');
+        if (fileInput.files.length === 0) {
+            showNotification('Please select a PDF file to upload.');
+            return;
+        }
+        
+        const file = fileInput.files[0];
+        const formData = new FormData();
+        formData.append('degree', selectedUploadTarget.degree);
+        formData.append('year', selectedUploadTarget.year);
+        formData.append('subject', selectedUploadTarget.subject);
+        formData.append('file', file);
+        
+        // Show progress indicator
+        getEl('pdf-upload-form').style.display = 'none';
+        getEl('upload-progress-wrapper').style.display = 'block';
+        getEl('upload-progress-text').textContent = `Uploading and indexing "${file.name}"...`;
+        
+        try {
+            const res = await fetch(`${API_BASE}/upload_pdf`, {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Upload failed');
+            }
+            
+            const data = await res.json();
+            showNotification(data.message, 'success');
+            
+            // Reload folder structure
+            await loadDataHierarchy();
+            
+            // Reset state
+            getEl('upload-form-wrapper').style.display = 'none';
+            getEl('selected-path-banner').innerHTML = `Select a subject folder (e.g. <strong>mpr</strong>) in the <strong>Data Explorer</strong> on the left to upload files.`;
+            selectedUploadTarget = null;
+            
+            // Trigger update of sidebar subjects dropdown if degree & year match
+            const activeDegree = getEl('degree').value;
+            const activeYear = getEl('year').value;
+            if (activeDegree && activeYear) {
+                updateSubjects();
+            }
+            
+        } catch(e) {
+            showNotification(e.message);
+            getEl('pdf-upload-form').style.display = 'block';
+            getEl('upload-progress-wrapper').style.display = 'none';
+        }
+    }
+
+    function updateDegreeDropdowns(degrees) {
+        // 1. Update degree selection in sidebar (chat filter)
+        const sidebarDegree = getEl('degree');
+        const prevSidebarVal = sidebarDegree.value;
+        sidebarDegree.innerHTML = '<option value="" disabled selected>Degree Program</option>';
+        degrees.forEach(d => {
+            sidebarDegree.innerHTML += `<option value="${d}">${d.replace(/_/g, ' ')}</option>`;
+        });
+        if (degrees.includes(prevSidebarVal)) {
+            sidebarDegree.value = prevSidebarVal;
+        }
+        
+        // 2. Update degree selection in "Create New Subject" Quick Action
+        const actionDegree = getEl('new-subject-degree');
+        actionDegree.innerHTML = '<option value="" disabled selected>Select Degree</option>';
+        degrees.forEach(d => {
+            actionDegree.innerHTML += `<option value="${d}">${d.replace(/_/g, ' ')}</option>`;
+        });
+    }
+
+    async function createNewDegree() {
+        const input = getEl('new-degree-input');
+        const value = input.value.trim();
+        if (!value) {
+            showNotification('Please enter a degree program name.');
+            return;
+        }
+        
+        try {
+            const res = await fetch(`${API_BASE}/create_degree`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ degree: value })
+            });
+            
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Failed to create degree');
+            }
+            
+            const data = await res.json();
+            showNotification(data.message, 'success');
+            input.value = '';
+            
+            // Reload hierarchy
+            await loadDataHierarchy();
+            
+        } catch(e) {
+            showNotification(e.message);
+        }
+    }
+
+    async function createNewSubject() {
+        const degreeSelect = getEl('new-subject-degree');
+        const yearSelect = getEl('new-subject-year');
+        const input = getEl('new-subject-name');
+        
+        const degree = degreeSelect.value;
+        const year = yearSelect.value;
+        const subject = input.value.trim();
+        
+        if (!degree) {
+            showNotification('Please select a degree program.');
+            return;
+        }
+        if (!year) {
+            showNotification('Please select an academic year.');
+            return;
+        }
+        if (!subject) {
+            showNotification('Please enter a subject name.');
+            return;
+        }
+        
+        try {
+            const res = await fetch(`${API_BASE}/create_subject`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ degree, year, subject })
+            });
+            
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Failed to create subject');
+            }
+            
+            const data = await res.json();
+            showNotification(data.message, 'success');
+            input.value = '';
+            degreeSelect.value = '';
+            yearSelect.value = '';
+            
+            // Reload hierarchy
+            await loadDataHierarchy();
+            
+        } catch(e) {
+            showNotification(e.message);
+        }
     }
 </script>
 </body>

@@ -2,7 +2,7 @@ import os
 import json
 import re
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, File, UploadFile, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from llama_index.core.memory import ChatMemoryBuffer
@@ -10,11 +10,11 @@ from llama_index.core.llms import ChatMessage, MessageRole
 from pydantic import BaseModel
 from typing import List, Optional
 import chromadb
-from llama_index.core import VectorStoreIndex, PromptTemplate
+from llama_index.core import VectorStoreIndex, PromptTemplate, SimpleDirectoryReader
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.groq import Groq
-from llama_index.llms.gemini import Gemini
+from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.core.vector_stores import MetadataFilters, ExactMatchFilter
 from llama_index.core import Settings
 from fastapi.responses import StreamingResponse
@@ -65,18 +65,18 @@ gemini_15_pro = None
 
 if _gemini_key:
     try:
-        gemini_flash = Gemini(
-            model_name="models/gemini-2.0-flash",
+        gemini_flash = GoogleGenAI(
+            model="gemini-2.0-flash",
             api_key=_gemini_key,
             temperature=0.6,
         )
-        gemini_15_flash = Gemini(
-            model_name="models/gemini-1.5-flash",
+        gemini_15_flash = GoogleGenAI(
+            model="gemini-1.5-flash",
             api_key=_gemini_key,
             temperature=0.6,
         )
-        gemini_15_pro = Gemini(
-            model_name="models/gemini-1.5-pro",
+        gemini_15_pro = GoogleGenAI(
+            model="gemini-1.5-pro",
             api_key=_gemini_key,
             temperature=0.6,
         )
@@ -497,6 +497,133 @@ def generate_quiz(request: GenerateRequest):
 def generate_essay(request: GenerateRequest):
     essay_data = generate_essay_func(request.degree, request.year, request.subject, request.selected_pdfs, request.num_questions)
     return {"essays": essay_data}
+
+
+# --- DATA PORTAL ENDPOINTS ---
+
+class CreateDegreeRequest(BaseModel):
+    degree: str
+
+class CreateSubjectRequest(BaseModel):
+    degree: str
+    year: str
+    subject: str
+
+@app.get("/data_hierarchy")
+def get_data_hierarchy():
+    data_path = './data'
+    hierarchy = {}
+    if not os.path.exists(data_path):
+        return {"hierarchy": hierarchy}
+    
+    try:
+        degrees = sorted([d for d in os.listdir(data_path) if os.path.isdir(os.path.join(data_path, d))])
+        for degree in degrees:
+            degree_path = os.path.join(data_path, degree)
+            hierarchy[degree] = {}
+            years = sorted([y for y in os.listdir(degree_path) if os.path.isdir(os.path.join(degree_path, y))])
+            for year in years:
+                year_path = os.path.join(degree_path, year)
+                hierarchy[degree][year] = {}
+                subjects = sorted([s for s in os.listdir(year_path) if os.path.isdir(os.path.join(year_path, s))])
+                for subject in subjects:
+                    subject_path = os.path.join(year_path, subject)
+                    pdfs = sorted([f for f in os.listdir(subject_path) if f.lower().endswith('.pdf')])
+                    hierarchy[degree][year][subject] = pdfs
+    except Exception as e:
+        print(f"Error building hierarchy: {e}")
+    return {"hierarchy": hierarchy}
+
+@app.post("/create_degree")
+def create_degree(request: CreateDegreeRequest):
+    degree_name = re.sub(r'[^a-zA-Z0-9_\- ]', '', request.degree).strip().replace(' ', '_')
+    if not degree_name:
+        raise HTTPException(status_code=400, detail="Invalid degree name.")
+    
+    degree_path = os.path.join('./data', degree_name)
+    if os.path.exists(degree_path):
+        return {"status": "success", "message": "Degree already exists", "degree": degree_name}
+    
+    try:
+        os.makedirs(degree_path, exist_ok=True)
+        for y in range(1, 5):
+            os.makedirs(os.path.join(degree_path, f"Year_{y}"), exist_ok=True)
+        return {"status": "success", "message": "Degree created successfully", "degree": degree_name}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create degree: {str(e)}")
+
+@app.post("/create_subject")
+def create_subject(request: CreateSubjectRequest):
+    degree_name = re.sub(r'[^a-zA-Z0-9_\- ]', '', request.degree).strip()
+    year_name = f"Year_{request.year}"
+    subject_name = re.sub(r'[^a-zA-Z0-9_\- ]', '', request.subject).strip().replace(' ', '_')
+    
+    if not degree_name or not request.year or not subject_name:
+        raise HTTPException(status_code=400, detail="Invalid degree, year, or subject name.")
+    
+    subject_path = os.path.join('./data', degree_name, year_name, subject_name)
+    if os.path.exists(subject_path):
+        return {"status": "success", "message": "Subject already exists", "subject": subject_name}
+    
+    try:
+        os.makedirs(subject_path, exist_ok=True)
+        return {"status": "success", "message": "Subject created successfully", "subject": subject_name}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create subject: {str(e)}")
+
+@app.post("/upload_pdf")
+async def upload_pdf(
+    degree: str = Form(...),
+    year: str = Form(...),
+    subject: str = Form(...),
+    file: UploadFile = File(...)
+):
+    if not file.filename.lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    
+    degree_name = re.sub(r'[^a-zA-Z0-9_\- ]', '', degree).strip()
+    year_folder = f"Year_{year}"
+    subject_name = re.sub(r'[^a-zA-Z0-9_\- ]', '', subject).strip()
+    filename = re.sub(r'[^a-zA-Z0-9_\-\. ]', '', file.filename).strip()
+    
+    target_dir = os.path.join('./data', degree_name, year_folder, subject_name)
+    os.makedirs(target_dir, exist_ok=True)
+    
+    file_path = os.path.join(target_dir, filename)
+    
+    try:
+        contents = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(contents)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
+    
+    if index is None:
+        raise HTTPException(status_code=500, detail="Vector index is not initialized. File saved, but not indexed.")
+    
+    try:
+        reader = SimpleDirectoryReader(input_files=[file_path])
+        docs = reader.load_data()
+        
+        for doc in docs:
+            doc.metadata.update({
+                "degree": degree_name,
+                "year": str(year),
+                "subject": subject_name,
+                "file_name": filename
+            })
+            index.insert(doc)
+            
+        cache.clear()
+        return {
+            "status": "success",
+            "message": f"Successfully uploaded and indexed {filename}",
+            "file_name": filename
+        }
+    except Exception as e:
+        print(f"❌ Indexing error for {filename}: {e}")
+        raise HTTPException(status_code=500, detail=f"File uploaded, but indexing failed: {str(e)}")
+
 
 if __name__ == "__main__":
     import uvicorn
