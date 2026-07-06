@@ -805,11 +805,11 @@
                                 <div class="gemini-sub-opt active" data-model="gemini-2.0-flash" onclick="switchToGeminiModel('gemini-2.0-flash', this)">
                                     gemini-2.0-flash <span class="badge">Fastest</span>
                                 </div>
-                                <div class="gemini-sub-opt" data-model="gemini-1.5-flash" onclick="switchToGeminiModel('gemini-1.5-flash', this)">
-                                    gemini-1.5-flash <span class="badge">Fast</span>
+                                <div class="gemini-sub-opt" data-model="gemini-2.5-flash" onclick="switchToGeminiModel('gemini-2.5-flash', this)">
+                                    gemini-2.5-flash <span class="badge">Fast</span>
                                 </div>
-                                <div class="gemini-sub-opt" data-model="gemini-1.5-pro" onclick="switchToGeminiModel('gemini-1.5-pro', this)">
-                                    gemini-1.5-pro <span class="badge">Smart</span>
+                                <div class="gemini-sub-opt" data-model="gemini-2.5-pro" onclick="switchToGeminiModel('gemini-2.5-pro', this)">
+                                    gemini-2.5-pro <span class="badge">Smart</span>
                                 </div>
                             </div>
                         </div>
@@ -1058,7 +1058,7 @@
         document.querySelectorAll('.gemini-sub-opt').forEach(o => o.classList.remove('active'));
         el.classList.add('active');
         getEl('gemini-sub-select').classList.remove('open');
-        const label = model === 'gemini-2.0-flash' ? '2.0 Flash' : model === 'gemini-1.5-flash' ? '1.5 Flash' : '1.5 Pro';
+        const label = model === 'gemini-2.0-flash' ? '2.0 Flash' : model === 'gemini-2.5-flash' ? '2.5 Flash' : '2.5 Pro';
         showNotification(`Switched to ✦ Gemini ${label}`, 'success');
     }
 

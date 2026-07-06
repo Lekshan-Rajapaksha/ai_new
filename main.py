@@ -60,8 +60,8 @@ groq_llm = Groq(
 _gemini_key = os.environ.get("GEMINI_API_KEY", "")
 
 gemini_flash = None
-gemini_15_flash = None
-gemini_15_pro = None
+gemini_25_flash = None
+gemini_25_pro = None
 
 if _gemini_key:
     try:
@@ -70,24 +70,30 @@ if _gemini_key:
             api_key=_gemini_key,
             temperature=0.6,
         )
-        gemini_15_flash = GoogleGenAI(
-            model="gemini-1.5-flash",
-            api_key=_gemini_key,
-            temperature=0.6,
-        )
-        gemini_15_pro = GoogleGenAI(
-            model="gemini-1.5-pro",
+    except Exception as e:
+        print(f"⚠️ Failed to initialize gemini-2.0-flash: {e}")
+    try:
+        gemini_25_flash = GoogleGenAI(
+            model="gemini-2.5-flash",
             api_key=_gemini_key,
             temperature=0.6,
         )
     except Exception as e:
-        print(f"⚠️ Failed to initialize Gemini models: {e}")
+        print(f"⚠️ Failed to initialize gemini-2.5-flash: {e}")
+    try:
+        gemini_25_pro = GoogleGenAI(
+            model="gemini-2.5-pro",
+            api_key=_gemini_key,
+            temperature=0.6,
+        )
+    except Exception as e:
+        print(f"⚠️ Failed to initialize gemini-2.5-pro: {e}")
 
 LLMS = {
     "groq":             groq_llm,
     "gemini-2.0-flash": gemini_flash,
-    "gemini-1.5-flash": gemini_15_flash,
-    "gemini-1.5-pro":   gemini_15_pro,
+    "gemini-2.5-flash": gemini_25_flash,
+    "gemini-2.5-pro":   gemini_25_pro,
 }
 
 
@@ -194,7 +200,7 @@ class QueryRequest(BaseModel):
     selected_pdfs: List[str]
     query_text: str
     chat_history: List[ChatMessageRequest]
-    model: Optional[str] = "groq"   # groq | gemini-2.0-flash | gemini-1.5-flash | gemini-1.5-pro
+    model: Optional[str] = "groq"   # groq | gemini-2.0-flash | gemini-2.5-flash | gemini-2.5-pro
 
 
 async def stream_chat_engine_func(
@@ -341,7 +347,7 @@ def generate_quiz_func(degree: str, year: str, subject: str, selected_pdfs: List
 
     formatted_prompt = quiz_generation_prompt.format(num_questions=num_questions, context_str=context_str)
     try:
-        response = llm.complete(formatted_prompt)
+        response = groq_llm.complete(formatted_prompt)
         quiz_data = _clean_and_parse_json(str(response))
         
         if not isinstance(quiz_data, list):
@@ -392,7 +398,7 @@ def generate_essay_func(degree: str, year: str, subject: str, selected_pdfs: Lis
 
     formatted_prompt = essay_prompt.format(num_questions=num_questions, context_str=context_str)
     try:
-        response = llm.complete(formatted_prompt)
+        response = groq_llm.complete(formatted_prompt)
         essay_data = _clean_and_parse_json(str(response))
         
         if not isinstance(essay_data, list):
