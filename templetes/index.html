@@ -513,15 +513,25 @@
         .range-val { font-weight: 700; color: var(--amber); font-size: 1rem; }
 
         input[type="range"].custom-range {
-            width: 100%; height: 4px; border-radius: 2px;
+            width: 100%; height: 6px; border-radius: 3px;
             -webkit-appearance: none; appearance: none;
-            background: rgba(255,255,255,0.1); outline: none; cursor: pointer;
+            background: linear-gradient(to right, var(--amber) var(--val, 0%), rgba(255,255,255,0.1) var(--val, 0%));
+            outline: none; cursor: pointer;
             margin-bottom: 28px;
+            transition: height 0.2s;
+        }
+        input[type="range"].custom-range:hover {
+            height: 8px;
         }
         input[type="range"].custom-range::-webkit-slider-thumb {
-            -webkit-appearance: none; width: 18px; height: 18px;
+            -webkit-appearance: none; width: 22px; height: 22px;
             background: var(--amber); border-radius: 50%; cursor: pointer;
-            box-shadow: 0 0 0 3px rgba(245,158,11,0.2);
+            box-shadow: 0 0 10px rgba(245,158,11,0.5), 0 0 0 4px rgba(245,158,11,0.15);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        input[type="range"].custom-range::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 15px rgba(245,158,11,0.7), 0 0 0 6px rgba(245,158,11,0.25);
         }
 
         .primary-btn {
@@ -679,6 +689,160 @@
             border-color: var(--amber) !important;
             background: rgba(245,158,11,0.03) !important;
         }
+
+        /* ── Token Usage Panel ── */
+        #tokens-panel .panel-scroll { padding-bottom: 40px; }
+        .token-panel-header {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 16px; margin-bottom: 24px;
+        }
+        .token-panel-header .panel-title { margin-bottom: 2px; }
+        .token-refresh-btn {
+            display: flex; align-items: center; gap: 7px;
+            background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+            color: var(--text-dim); padding: 8px 16px; border-radius: 999px;
+            font-size: 0.82rem; font-weight: 600; cursor: pointer;
+            transition: all 0.2s;
+        }
+        .token-refresh-btn:hover { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,158,11,0.3); }
+        .token-refresh-btn.spinning svg { animation: spin 0.9s linear infinite; }
+
+        .token-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+        }
+
+        .token-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 24px;
+            display: flex; flex-direction: column; gap: 16px;
+            transition: border-color 0.25s, box-shadow 0.25s;
+            position: relative; overflow: hidden;
+        }
+        .token-card::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: var(--card-accent, var(--amber));
+            border-radius: 20px 20px 0 0;
+            opacity: 0.7;
+        }
+        .token-card:hover { border-color: rgba(255,255,255,0.14); box-shadow: 0 8px 32px rgba(0,0,0,0.25); }
+        .token-card.groq-card   { --card-accent: #f59e0b; }
+        .token-card.gemini-card { --card-accent: linear-gradient(90deg, #4285f4, #ea4335); }
+
+        .token-card-header {
+            display: flex; justify-content: space-between; align-items: flex-start;
+        }
+        .token-model-info { display: flex; flex-direction: column; gap: 5px; }
+        .token-model-name { font-size: 1rem; font-weight: 700; color: var(--text); }
+        .token-provider-badge {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
+            padding: 3px 10px; border-radius: 999px;
+        }
+        .badge-groq   { background: rgba(245,158,11,0.15); color: var(--amber); }
+        .badge-gemini { background: rgba(66,133,244,0.15); color: #74b0f4; }
+
+        .token-key-badge {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 0.75rem; color: var(--text-muted);
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+            border-radius: 999px; padding: 4px 12px;
+            white-space: nowrap;
+        }
+        .token-key-badge .key-dot {
+            width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+            box-shadow: 0 0 6px rgba(34,197,94,0.6);
+        }
+
+        /* Progress bar */
+        .token-bar-section { display: flex; flex-direction: column; gap: 8px; }
+        .token-bar-track {
+            width: 100%; height: 8px; border-radius: 999px;
+            background: rgba(255,255,255,0.07);
+            overflow: hidden; position: relative;
+        }
+        .token-bar-fill {
+            height: 100%; border-radius: 999px;
+            background: linear-gradient(90deg, #22c55e, #84cc16);
+            transition: width 0.6s cubic-bezier(.4,0,.2,1), background 0.4s;
+            position: relative;
+        }
+        .token-bar-fill::after {
+            content: '';
+            position: absolute; right: 0; top: 0; bottom: 0;
+            width: 20px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25));
+            border-radius: 999px;
+        }
+        .token-bar-fill.warn  { background: linear-gradient(90deg, var(--amber), #f97316); }
+        .token-bar-fill.crit  { background: linear-gradient(90deg, #f97316, #ef4444); }
+        .token-bar-fill.empty { background: rgba(255,255,255,0.08); }
+
+        .token-stats-row {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 0.78rem;
+        }
+        .token-used  { color: var(--text-dim); }
+        .token-pct   { font-weight: 700; font-size: 0.85rem; }
+        .token-pct.ok   { color: #22c55e; }
+        .token-pct.warn { color: var(--amber); }
+        .token-pct.crit { color: #ef4444; }
+        .token-limit { color: var(--text-muted); }
+
+        /* Expandable add-key form */
+        .add-key-toggle {
+            display: flex; align-items: center; gap: 8px;
+            background: transparent; border: 1px dashed rgba(255,255,255,0.12);
+            border-radius: 10px; padding: 9px 14px; width: 100%;
+            color: var(--text-muted); font-size: 0.82rem; font-weight: 600;
+            cursor: pointer; text-align: left; transition: all 0.2s;
+        }
+        .add-key-toggle:hover { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+        .add-key-toggle .toggle-icon { font-size: 1rem; transition: transform 0.2s; }
+        .add-key-toggle.open .toggle-icon { transform: rotate(45deg); }
+
+        .add-key-form-body {
+            display: none; flex-direction: column; gap: 10px;
+            animation: fadeSlideDown 0.18s ease-out;
+        }
+        .add-key-form-body.open { display: flex; }
+        @keyframes fadeSlideDown { from { opacity:0; transform: translateY(-6px); } to { opacity:1; transform: translateY(0); } }
+
+        .key-input-row { display: flex; gap: 8px; }
+        .key-input {
+            flex: 1; padding: 10px 14px;
+            background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+            border-radius: 10px; color: var(--text); font-size: 0.85rem;
+            font-family: 'Google Sans', 'Inter', sans-serif;
+            outline: none; transition: border-color 0.2s;
+        }
+        .key-input:focus { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(245,158,11,0.15); }
+        .key-input::placeholder { color: var(--text-muted); }
+        .key-submit-btn {
+            padding: 10px 16px; border-radius: 10px; border: none;
+            background: var(--amber); color: #1A1614;
+            font-weight: 700; font-size: 0.82rem; cursor: pointer;
+            white-space: nowrap; transition: background 0.2s, transform 0.15s;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .key-submit-btn:hover { background: var(--amber-light); transform: translateY(-1px); }
+        .key-submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .key-hint { font-size: 0.72rem; color: var(--text-muted); line-height: 1.4; }
+
+        /* Token summary bar at top */
+        .token-summary-bar {
+            background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+            border-radius: 16px; padding: 16px 20px; margin-bottom: 24px;
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+        }
+        .token-summary-icon { font-size: 1.5rem; flex-shrink: 0; }
+        .token-summary-text { flex: 1; min-width: 160px; }
+        .token-summary-text strong { color: var(--text); font-size: 0.9rem; }
+        .token-summary-text p { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
     </style>
 </head>
 <body>
@@ -722,6 +886,12 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
             </svg>
             <span class="nav-label">Data Sources</span>
+        </button>
+        <button class="nav-item" id="nav-tokens" onclick="openTab('tokens')" aria-label="Token Usage">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
+            </svg>
+            <span class="nav-label">Tokens</span>
         </button>
     </nav>
 
@@ -838,8 +1008,8 @@
                         <span>Number of Questions</span>
                         <span class="range-val" id="quiz-question-count">5</span>
                     </div>
-                    <input type="range" class="custom-range" id="num-questions-quiz" min="1" max="60" value="5"
-                        oninput="document.getElementById('quiz-question-count').textContent = this.value">
+                    <input type="range" class="custom-range" id="num-questions-quiz" min="1" max="60" value="5" style="--val: 6.78%;"
+                        oninput="document.getElementById('quiz-question-count').textContent = this.value; this.style.setProperty('--val', ((this.value - this.min) / (this.max - this.min)) * 100 + '%');">
                     <button onclick="startQuiz()" class="primary-btn">Generate Quiz →</button>
                 </div>
 
@@ -866,8 +1036,8 @@
                         <span>Number of Questions</span>
                         <span class="range-val" id="essay-question-count">2</span>
                     </div>
-                    <input type="range" class="custom-range" id="num-questions-essay" min="1" max="10" value="2"
-                        oninput="document.getElementById('essay-question-count').textContent = this.value">
+                    <input type="range" class="custom-range" id="num-questions-essay" min="1" max="10" value="2" style="--val: 11.11%;"
+                        oninput="document.getElementById('essay-question-count').textContent = this.value; this.style.setProperty('--val', ((this.value - this.min) / (this.max - this.min)) * 100 + '%');">
                     <button onclick="generateEssay()" class="primary-btn">📝 Generate Questions →</button>
                 </div>
 
@@ -983,8 +1153,50 @@
             </div>
         </div>
     </div>
+
+    <!-- ─── TOKENS PANEL ─── -->
+    <div class="tab-panel" id="tokens-panel">
+        <div class="panel-scroll custom-scrollbar">
+            <div class="panel-center" style="max-width: 900px;">
+
+                <!-- Header -->
+                <div class="token-panel-header">
+                    <div>
+                        <p class="panel-title gradient-text">Token Usage</p>
+                        <p class="panel-sub" style="margin-bottom:0;">Monitor API usage per model. Add backup keys below to enable automatic failover when limits are reached.</p>
+                    </div>
+                    <button class="token-refresh-btn" id="token-refresh-btn" onclick="loadTokenUsage(true)">
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        Refresh
+                    </button>
+                </div>
+
+                <!-- Summary info bar -->
+                <div class="token-summary-bar">
+                    <span class="token-summary-icon">🔑</span>
+                    <div class="token-summary-text">
+                        <strong>Automatic Key Rotation</strong>
+                        <p>When a model hits its rate limit, the backend instantly switches to the next key in the pool. Token counts below are estimated (≈4 chars per token) and reset on server restart.</p>
+                    </div>
+                </div>
+
+                <!-- Model cards grid — populated by loadTokenUsage() -->
+                <div class="token-grid" id="token-grid">
+                    <div style="grid-column:1/-1; text-align:center; padding:60px 0; color:var(--text-muted);">
+                        <div class="gem-loader" style="margin:0 auto 12px; width:36px; height:36px; font-size:14px;">⚡</div>
+                        <p style="font-size:0.85rem;">Loading usage data…</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
     </div>
 </div>
+
 
 <!-- ── PDF Viewer Panel ── -->
 <div id="pdf-panel">
@@ -1104,10 +1316,11 @@
 
     // ── Tab switching ──
     const TABS = {
-        chat:  { panel: 'chat-panel',  nav: 'nav-chat',  label: 'Chat' },
-        quiz:  { panel: 'quiz-panel',  nav: 'nav-quiz',  label: 'Quiz Generator' },
-        essay: { panel: 'essay-panel', nav: 'nav-essay', label: 'Essay Practice' },
-        data:  { panel: 'data-panel',  nav: 'nav-data',  label: 'Data Sources' },
+        chat:   { panel: 'chat-panel',   nav: 'nav-chat',   label: 'Chat' },
+        quiz:   { panel: 'quiz-panel',   nav: 'nav-quiz',   label: 'Quiz Generator' },
+        essay:  { panel: 'essay-panel',  nav: 'nav-essay',  label: 'Essay Practice' },
+        data:   { panel: 'data-panel',   nav: 'nav-data',   label: 'Data Sources' },
+        tokens: { panel: 'tokens-panel', nav: 'nav-tokens', label: 'Token Usage' },
     };
     function openTab(name) {
         Object.entries(TABS).forEach(([k, v]) => {
@@ -1115,15 +1328,141 @@
             getEl(v.nav).classList.toggle('active', k === name);
         });
         getEl('topbar-label').textContent = TABS[name].label;
-        if (name === 'data') {
-            loadDataHierarchy();
+        if (name === 'data') loadDataHierarchy();
+        if (name === 'tokens') loadTokenUsage();
+    }
+
+    // ── Token Usage ──────────────────────────────────────────────
+    let tokenRefreshInterval = null;
+
+    async function loadTokenUsage(showSpinner = false) {
+        const grid = getEl('token-grid');
+        const btn  = getEl('token-refresh-btn');
+        if (showSpinner && btn) btn.classList.add('spinning');
+        try {
+            const res  = await fetch(`${API_BASE}/token_usage`);
+            if (!res.ok) throw new Error('Failed to load token usage');
+            const data = await res.json();
+            renderTokenGrid(data.token_usage);
+        } catch(e) {
+            if (grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px 0;color:var(--text-muted);font-size:0.85rem;">Could not load token data. Is the server running?</div>`;
+        } finally {
+            if (btn) btn.classList.remove('spinning');
+        }
+    }
+
+    const MODEL_META = {
+        'groq':             { name: '⚡ Groq · Llama 3.1',    provider: 'groq',   badgeClass: 'badge-groq',   cardClass: 'groq-card' },
+        'gemini-2.0-flash': { name: '✦ Gemini 2.0 Flash',     provider: 'gemini', badgeClass: 'badge-gemini', cardClass: 'gemini-card' },
+        'gemini-2.5-flash': { name: '✦ Gemini 2.5 Flash',     provider: 'gemini', badgeClass: 'badge-gemini', cardClass: 'gemini-card' },
+        'gemini-2.5-pro':   { name: '✦ Gemini 2.5 Pro',       provider: 'gemini', badgeClass: 'badge-gemini', cardClass: 'gemini-card' },
+    };
+
+    function fmtNum(n) {
+        if (n >= 1_000_000) return (n/1_000_000).toFixed(2) + 'M';
+        if (n >= 1_000)     return (n/1_000).toFixed(1) + 'K';
+        return n.toLocaleString();
+    }
+
+    function renderTokenGrid(usage) {
+        const grid = getEl('token-grid');
+        if (!grid) return;
+        const order = ['groq','gemini-2.0-flash','gemini-2.5-flash','gemini-2.5-pro'];
+        grid.innerHTML = order.map(modelKey => {
+            const d    = usage[modelKey];
+            if (!d) return '';
+            const meta = MODEL_META[modelKey] || { name: modelKey, provider: 'groq', badgeClass: 'badge-groq', cardClass: 'groq-card' };
+            const pct  = Math.min(d.percent, 100);
+            const barClass = pct >= 85 ? 'crit' : pct >= 60 ? 'warn' : (pct === 0 ? 'empty' : '');
+            const pctClass = pct >= 85 ? 'crit' : pct >= 60 ? 'warn' : 'ok';
+            const cardId   = `tcard-${modelKey.replace(/[^a-z0-9]/g,'-')}`;
+            const formId   = `addkey-form-${modelKey.replace(/[^a-z0-9]/g,'-')}`;
+            const toggleId = `addkey-toggle-${modelKey.replace(/[^a-z0-9]/g,'-')}`;
+            const inputId  = `addkey-input-${modelKey.replace(/[^a-z0-9]/g,'-')}`;
+            const activeKeyNum = d.active_key_index + 1;
+            return `
+            <div class="token-card ${meta.cardClass}" id="${cardId}">
+                <div class="token-card-header">
+                    <div class="token-model-info">
+                        <div class="token-model-name">${meta.name}</div>
+                        <span class="token-provider-badge ${meta.badgeClass}">
+                            ${meta.provider === 'groq' ? '⚡' : '✦'} ${meta.provider.toUpperCase()}
+                        </span>
+                    </div>
+                    <div class="token-key-badge">
+                        <span class="key-dot"></span>
+                        Key ${activeKeyNum}/${d.key_count}
+                    </div>
+                </div>
+
+                <div class="token-bar-section">
+                    <div class="token-bar-track">
+                        <div class="token-bar-fill ${barClass}" style="width:${pct}%"></div>
+                    </div>
+                    <div class="token-stats-row">
+                        <span class="token-used">${fmtNum(d.used)} tokens used</span>
+                        <span class="token-pct ${pctClass}">${pct.toFixed(1)}%</span>
+                    </div>
+                    <div class="token-stats-row">
+                        <span class="token-limit">Limit: ~${fmtNum(d.limit)} tokens</span>
+                        <span class="token-limit">${fmtNum(d.limit - d.used)} remaining</span>
+                    </div>
+                </div>
+
+                <div>
+                    <button class="add-key-toggle" id="${toggleId}" onclick="toggleAddKeyForm('${formId}','${toggleId}')">
+                        <span class="toggle-icon">+</span>
+                        Add Backup API Key
+                    </button>
+                    <div class="add-key-form-body" id="${formId}">
+                        <p class="key-hint">Add a second ${meta.provider === 'groq' ? 'Groq' : 'Gemini'} API key. The backend will auto-switch to it when the current key hits its rate limit.</p>
+                        <div class="key-input-row">
+                            <input class="key-input" id="${inputId}" type="password" placeholder="Paste API key here…" autocomplete="off">
+                            <button class="key-submit-btn" id="ksbtn-${modelKey.replace(/[^a-z0-9]/g,'-')}" onclick="addApiKey('${meta.provider}','${inputId}','${formId}','${toggleId}','ksbtn-${modelKey.replace(/[^a-z0-9]/g,'-')}')">Add Key</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function toggleAddKeyForm(formId, toggleId) {
+        const form   = getEl(formId);
+        const toggle = getEl(toggleId);
+        const isOpen = form.classList.toggle('open');
+        toggle.classList.toggle('open', isOpen);
+    }
+
+    async function addApiKey(provider, inputId, formId, toggleId, btnId) {
+        const input  = getEl(inputId);
+        const btn    = getEl(btnId);
+        const apiKey = input.value.trim();
+        if (!apiKey) { showNotification('Please paste a valid API key.', 'error'); return; }
+        btn.disabled = true;
+        btn.textContent = 'Adding…';
+        try {
+            const res  = await fetch(`${API_BASE}/add_api_key`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ provider, api_key: apiKey })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Failed to add key.');
+            input.value = '';
+            toggleAddKeyForm(formId, toggleId);
+            showNotification(data.message, 'success');
+            await loadTokenUsage();
+        } catch(e) {
+            showNotification(e.message, 'error');
+        } finally {
+            btn.disabled    = false;
+            btn.textContent = 'Add Key';
         }
     }
 
     // ── Load degrees on init ──
     window.onload = async () => {
         try {
-
             const res = await fetch(`${API_BASE}/degrees`);
             if (!res.ok) throw new Error('Failed to load degrees.');
             const data = await res.json();
@@ -1306,11 +1645,20 @@
                 if (chunk.includes('__RATE_LIMIT_ERROR__')) {
                     rateLimitHit = true;
                     streamComplete = true;
+                    // Check if a key rotation happened
+                    const rotated = chunk.includes('__KEY_ROTATED__');
                     while (typingActive) { await new Promise(r => setTimeout(r, 30)); }
-                    container.innerHTML = `<span style="color:#f87171;">Rate limit reached for <strong>${activeModel}</strong>. Please switch model and try again.</span>`;
+                    if (rotated) {
+                        container.innerHTML = `<span style="color:var(--amber);">Rate limit hit for <strong>${activeModel}</strong>. ✅ Auto-switched to next API key — please retry your message.</span>`;
+                        showNotification('🔄 Switched to backup API key automatically!', 'success');
+                    } else {
+                        container.innerHTML = `<span style="color:#f87171;">Rate limit reached for <strong>${activeModel}</strong>. Please switch model or add a backup API key in the Tokens panel.</span>`;
+                        showRateLimitBanner();
+                    }
                     chatHistory.pop();
                     avatar.classList.remove('loading');
-                    showRateLimitBanner();
+                    // Refresh token usage display
+                    setTimeout(() => loadTokenUsage(), 800);
                     scrollChat();
                     return;
                 }
@@ -1347,6 +1695,8 @@
 
         chatHistory.push({ role: 'assistant', content: fullResponse });
         avatar.classList.remove('loading');
+        // Refresh token usage stats in background after each response
+        setTimeout(() => loadTokenUsage(), 500);
 
         // Append clickable source pills
         let sourcesHtml = '';

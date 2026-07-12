@@ -49,52 +49,90 @@ index = VectorStoreIndex.from_vector_store(
     embed_model=embed_model,
 )
 
+# ── API Key Pools ─────────────────────────────────────────────
+# Each list holds one or more API keys for that provider.
+# When one key hits a rate limit the backend rotates to the next.
+groq_keys:   list = [k for k in [os.environ.get("GROQ_API_KEY", "")] if k]
+gemini_keys: list = [k for k in [os.environ.get("GEMINI_API_KEY", "")] if k]
+
+# Active key index per provider
+groq_key_idx:   int = 0
+gemini_key_idx: int = 0
+
+# ── Token Usage Store ──────────────────────────────────────────
+# Cumulative estimated tokens used per model (in-memory, resets on restart)
+token_usage: dict = {
+    "groq":             0,
+    "gemini-2.0-flash": 0,
+    "gemini-2.5-flash": 0,
+    "gemini-2.5-pro":   0,
+}
+
+# Conservative display limits per model
+TOKEN_LIMITS: dict = {
+    "groq":             14_400,
+    "gemini-2.0-flash": 1_000_000,
+    "gemini-2.5-flash": 1_000_000,
+    "gemini-2.5-pro":   250_000,
+}
+
+# ── LLM Factory ───────────────────────────────────────────────
+def _build_groq(api_key: str):
+    return Groq(model="llama-3.1-8b-instant", api_key=api_key, temperature=0.6, top_p=0.9)
+
+def _build_gemini(model: str, api_key: str):
+    return GoogleGenAI(model=model, api_key=api_key, temperature=0.6)
+
+def _current_groq_key() -> str:
+    return groq_keys[groq_key_idx] if groq_keys else ""
+
+def _current_gemini_key() -> str:
+    return gemini_keys[gemini_key_idx] if gemini_keys else ""
+
 # ── LLM Registry ─────────────────────────────────────────────
-groq_llm = Groq(
-    model="llama-3.1-8b-instant",
-    api_key=os.environ.get("GROQ_API_KEY"),
-    temperature=0.6,
-    top_p=0.9
-)
+groq_llm = _build_groq(_current_groq_key()) if groq_keys else None
 
-_gemini_key = os.environ.get("GEMINI_API_KEY", "")
+_gkey = _current_gemini_key()
+gemini_flash    = _build_gemini("gemini-2.0-flash", _gkey) if _gkey else None
+gemini_25_flash = _build_gemini("gemini-2.5-flash", _gkey) if _gkey else None
+gemini_25_pro   = _build_gemini("gemini-2.5-pro",   _gkey) if _gkey else None
 
-gemini_flash = None
-gemini_25_flash = None
-gemini_25_pro = None
-
-if _gemini_key:
-    try:
-        gemini_flash = GoogleGenAI(
-            model="gemini-2.0-flash",
-            api_key=_gemini_key,
-            temperature=0.6,
-        )
-    except Exception as e:
-        print(f"⚠️ Failed to initialize gemini-2.0-flash: {e}")
-    try:
-        gemini_25_flash = GoogleGenAI(
-            model="gemini-2.5-flash",
-            api_key=_gemini_key,
-            temperature=0.6,
-        )
-    except Exception as e:
-        print(f"⚠️ Failed to initialize gemini-2.5-flash: {e}")
-    try:
-        gemini_25_pro = GoogleGenAI(
-            model="gemini-2.5-pro",
-            api_key=_gemini_key,
-            temperature=0.6,
-        )
-    except Exception as e:
-        print(f"⚠️ Failed to initialize gemini-2.5-pro: {e}")
-
-LLMS = {
+LLMS: dict = {
     "groq":             groq_llm,
     "gemini-2.0-flash": gemini_flash,
     "gemini-2.5-flash": gemini_25_flash,
     "gemini-2.5-pro":   gemini_25_pro,
 }
+
+def _rotate_key(provider: str) -> bool:
+    """Try rotating to the next key in the pool. Returns True if a new key is available."""
+    global groq_key_idx, gemini_key_idx
+    global groq_llm, gemini_flash, gemini_25_flash, gemini_25_pro
+
+    if provider == "groq":
+        if groq_key_idx + 1 < len(groq_keys):
+            groq_key_idx += 1
+            new_key = groq_keys[groq_key_idx]
+            groq_llm = _build_groq(new_key)
+            LLMS["groq"] = groq_llm
+            Settings.llm = groq_llm
+            print(f"🔄 Rotated to Groq key #{groq_key_idx + 1}")
+            return True
+        return False
+    elif provider == "gemini":
+        if gemini_key_idx + 1 < len(gemini_keys):
+            gemini_key_idx += 1
+            new_key = gemini_keys[gemini_key_idx]
+            gemini_flash    = _build_gemini("gemini-2.0-flash", new_key)
+            gemini_25_flash = _build_gemini("gemini-2.5-flash", new_key)
+            gemini_25_pro   = _build_gemini("gemini-2.5-pro",   new_key)
+            LLMS["gemini-2.0-flash"] = gemini_flash
+            LLMS["gemini-2.5-flash"] = gemini_25_flash
+            LLMS["gemini-2.5-pro"]   = gemini_25_pro
+            print(f"🔄 Rotated to Gemini key #{gemini_key_idx + 1}")
+            return True
+        return False
+    return False
 
 
 # Default to groq for Settings (used by quiz/essay generators)
@@ -268,8 +306,14 @@ async def stream_chat_engine_func(
 
         response_stream = await chat_engine.astream_chat(query_text)
 
+        total_chars = 0
         async for token in response_stream.async_response_gen():
+            total_chars += len(token)
             yield token
+
+        # Estimate tokens (approx 4 chars per token) and update usage counter
+        estimated_tokens = max(1, total_chars // 4)
+        token_usage[model] = token_usage.get(model, 0) + estimated_tokens
 
         # After streaming completes, extract source nodes and append citations
         sources = []
@@ -288,9 +332,9 @@ async def stream_chat_engine_func(
         unique_sources = []
         seen = set()
         for s in sources:
-            key = f"{s['file']}::{s['page']}"
-            if key not in seen:
-                seen.add(key)
+            key_str = f"{s['file']}::{s['page']}"
+            if key_str not in seen:
+                seen.add(key_str)
                 unique_sources.append(s)
                 
         if unique_sources:
@@ -300,7 +344,12 @@ async def stream_chat_engine_func(
         err_str = str(e).lower()
         if "429" in str(e) or "rate limit" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
             print(f"⚠️ Rate limit hit for model '{model}': {e}")
+            # Attempt key rotation
+            provider = "groq" if model == "groq" else "gemini"
+            rotated = _rotate_key(provider)
             yield "\n__RATE_LIMIT_ERROR__\n"
+            if rotated:
+                yield "\n__KEY_ROTATED__\n"
         else:
             print(f"❌ LLM error for model '{model}': {e}")
             yield f"\nError: {str(e)}\n"
@@ -464,6 +513,57 @@ async def query(request: QueryRequest):
             cache[cache_key] = all_chunks
 
     return StreamingResponse(stream_and_cache_response(), media_type="text/event-stream")
+
+# ── Token Usage & Key Management Endpoints ────────────────────
+
+@app.get("/token_usage")
+def get_token_usage():
+    """Return current token usage stats and key pool info for each model."""
+    result = {}
+    for model_name, used in token_usage.items():
+        limit = TOKEN_LIMITS.get(model_name, 0)
+        provider = "groq" if model_name == "groq" else "gemini"
+        key_count = len(groq_keys) if provider == "groq" else len(gemini_keys)
+        active_key_idx = groq_key_idx if provider == "groq" else gemini_key_idx
+        result[model_name] = {
+            "used": used,
+            "limit": limit,
+            "percent": round((used / limit) * 100, 1) if limit > 0 else 0,
+            "provider": provider,
+            "key_count": key_count,
+            "active_key_index": active_key_idx,
+        }
+    return {"token_usage": result}
+
+
+class AddApiKeyRequest(BaseModel):
+    provider: str   # "groq" or "gemini"
+    api_key: str
+
+@app.post("/add_api_key")
+def add_api_key(request: AddApiKeyRequest):
+    """Add a new API key to the pool for a given provider."""
+    provider = request.provider.lower().strip()
+    api_key  = request.api_key.strip()
+
+    if not api_key:
+        raise HTTPException(status_code=400, detail="api_key must not be empty.")
+    if provider not in ("groq", "gemini"):
+        raise HTTPException(status_code=400, detail="provider must be 'groq' or 'gemini'.")
+
+    if provider == "groq":
+        if api_key in groq_keys:
+            return {"status": "exists", "message": "Key already in Groq pool.", "key_count": len(groq_keys)}
+        groq_keys.append(api_key)
+        print(f"✅ New Groq key added to pool (total: {len(groq_keys)})")
+        return {"status": "success", "message": f"Groq key added. Pool now has {len(groq_keys)} key(s).", "key_count": len(groq_keys)}
+    else:
+        if api_key in gemini_keys:
+            return {"status": "exists", "message": "Key already in Gemini pool.", "key_count": len(gemini_keys)}
+        gemini_keys.append(api_key)
+        print(f"✅ New Gemini key added to pool (total: {len(gemini_keys)})")
+        return {"status": "success", "message": f"Gemini key added. Pool now has {len(gemini_keys)} key(s).", "key_count": len(gemini_keys)}
+
 
 @app.get("/degrees")
 def get_degrees():
